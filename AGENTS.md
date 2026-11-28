@@ -13,10 +13,6 @@
 - Логи и комментарии для пользователя — по умолчанию на русском
 - **Никогда не использовать `!!`** — вместо неё `?`, `?:`, `let`, `checkNotNull`
 
-Операционные правила (грузятся OpenCode автоматически через `opencode.json` →
-`instructions` glob): `.opencode/rules/test-execution.md` (прогоны тестов,
-подводные камни gradle-задач) и `.opencode/rules/android-emulator.md` (MCP-эмулятор).
-
 ---
 
 ## Стек
@@ -66,10 +62,12 @@ Hilt не используется; пересмотреть при росте (
 
 ## Сборка / Линт / Тесты
 
-Все команды — через `make` (`make help` — полный список); правила прогонов
-и подводные камни gradle-задач — `.opencode/rules/test-execution.md`. Цели
-`make build` / `make test` / `make install` / `make android-test` /
-`make memory-check` сами подтягивают секреты через SSH.
+Все команды — через `make` (`make help` — полный список). Полные команды
+прогонов и подводные камни gradle-задач — `.opencode/rules/test-execution.md`;
+подключение эмулятора — `.opencode/rules/android-emulator.md` (грузятся
+агентам автоматически, здесь не дублируются). Цели `make build` / `make test` /
+`make install` / `make android-test` / `make memory-check` сами подтягивают
+секреты через SSH.
 
 **Осторожно:** прямые gradle-вызовы мимо `make` не подцепляют
 `_ensure_secrets` — на чистом чекауте упадут с «google-services.json not
@@ -88,9 +86,8 @@ found» без пояснения.
 - Unit (`app/src/test/`) — навык `kotlin-testing`; androidTest
   (`app/src/androidTest/`) — навык `kotlin-ui-testing`; прогоны —
   `.opencode/rules/test-execution.md`
-- TDD: строго Тесты → Логика (домен и данные) → UI — Compose создаётся
-  после покрытия логики тестами; пирамида 70/20/10; именование и AAA —
-  навык `kotlin-testing`
+- TDD: тесты раньше реализации; Compose — после покрытия логики тестами
+  (детали пирамиды и AAA — навык `kotlin-testing`)
 
 Конвенции Room (миграция без теста не принимается):
 

@@ -454,7 +454,7 @@ update_readme:
 ## update_readme_versions: Обновить только версии в README.md (Kotlin, Android SDK, Gradle, AGP)
 update_readme_versions:
 	@printf "$(YELLOW)Обновляю версии в README.md...$(RESET)\n"
-	./gradlew updateReadmeVersions --no-configuration-cache --quiet
+	@bash "$$(git rev-parse --show-toplevel)/scripts/update_readme_versions.sh" "$$(git rev-parse --show-toplevel)"
 	@printf "$(GREEN)Версии обновлены успешно$(RESET)\n"
 
 ## _build_screenshots_apk: Подготовить APK для скриншотов (удаление старых и сборка новых)
