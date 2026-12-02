@@ -5,7 +5,7 @@
 
 ---
 
-## 1. Use Case без зависимостей + `Result<T>` + Clock
+## 1. Use Case с Clock + `Result<T>`
 
 `BuildReminderUseCaseTest` — clock-зависимый use case с валидацией.
 
@@ -146,10 +146,10 @@ class MainScreenViewModelTest {
         // Given
         val items = listOf(
             Item(id = 1L, title = "Событие 1", details = "Детали 1",
-                 timestamp = System.currentTimeMillis() - 86400000,
+                 timestamp = 1_700_000_000_000L - 86_400_000L,
                  colorTag = null, displayOption = DisplayOption.DAY),
             Item(id = 2L, title = "Событие 2", details = "Детали 2",
-                 timestamp = System.currentTimeMillis(),
+                 timestamp = 1_700_000_000_000L,
                  colorTag = null, displayOption = DisplayOption.DAY)
         )
         repository.setItems(items)

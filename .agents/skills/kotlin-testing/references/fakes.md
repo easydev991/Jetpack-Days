@@ -11,7 +11,7 @@
 |---|---|
 | `mockk() returns flowOf(...)` | Один-два вызова, не реактивно |
 | **Fake на MutableStateFlow** | `ItemRepository`, `ReminderRepository` — эмиссии, реактивные комбинации, несколько подписчиков |
-| `mockk(relaxed = true)` | `Logger`, `DataStore`, `ResourceProvider` — простые stateless интерфейсы |
+| `mockk(relaxed = true)` | `Logger`, `ResourceProvider` — простые интерфейсы; `DataStore` (`AppSettingsDataStore`) — класс, требует явных `every`/`coEvery`-стабов (пример — viewmodel-testing.md, `MainScreenViewModelTest`) |
 
 Проблема `mockk + flowOf`: `flowOf(...)` — холодный. Если в
 ViewModel несколько `combine` / `flatMapLatest`, эмиссия может
@@ -153,11 +153,19 @@ assertEquals(listOf(testItemId), reminderManager.clearedItemIds)
 
 ```kotlin
 private class FakeReminderScheduler : ReminderScheduler {
-    val scheduled = mutableListOf<ScheduledReminder>()
+    data class Scheduled(
+        val reminder: Reminder,
+        val itemTitle: String
+    )
+
+    val scheduled = mutableListOf<Scheduled>()
     var lastCancelledItemId: Long? = null
 
-    override fun schedule(reminder: ScheduledReminder) {
-        scheduled += reminder
+    override fun schedule(
+        reminder: Reminder,
+        itemTitle: String
+    ) {
+        scheduled += Scheduled(reminder, itemTitle)
     }
 
     override fun cancel(itemId: Long) {
@@ -172,22 +180,27 @@ private class FakeReminderScheduler : ReminderScheduler {
 Плюсы: видно полный контракт, нет утечек между тестами,
 не загрязняет `app/src/test/java/`.
 
-Выносить в общий файл (`test/fakes/`) — **только если** один и тот же
-Fake используется в 3+ тест-классах. Порог формально пройден:
-`FakeItemRepository` сейчас дублируется в 5 тест-классах:
+Вынос в общий файл (`test/fakes/`) отложен. `FakeItemRepository`
+сейчас дублируется в 7 тест-классах (проверено
+`rg -n "class FakeItemRepository" app/src/test/java`), что формально
+превышает любой порог «3+» — но порог необходимое, а не достаточное
+условие:
 
 - `MainScreenViewModelTest`
+- `MainScreenViewModelReviewTest`
 - `DetailScreenViewModelTest`
 - `CreateEditScreenViewModelTest` (вариация `FakeItemRepositoryWithLoggingDisabled`)
+- `CreateEditScreenViewModelReviewTest`
 - `CreateEditScreenViewModelReminderTest`
 - `DefaultReminderManagerTest`
 
-Но выносить не стали — каждая версия подогнана под свой набор
-assertions (например, `containsItem` есть только в
-`DetailScreenViewModelTest`, отключённый логгер — только в
-`CreateEditScreenViewModelTest`). Решение по выносу принимать
-по месту при появлении 6+ дублирований или при существенных
-изменениях контракта `ItemRepository`.
+Каждая версия подогнана под свой набор assertions (например,
+`containsItem` есть только в `DetailScreenViewModelTest`,
+отключённый логгер — только в `CreateEditScreenViewModelTest`).
+Правило: **новый тест-класс, которому нужен `FakeItemRepository`,
+обязан создавать очередную private-копию**; выносить в общий
+`test/fakes/` — только при существенном изменении контракта
+`ItemRepository` и консолидации вариаций.
 
 ## Именование Fake-классов
 

@@ -2,7 +2,8 @@
 
 Это самый частый кейс в проекте: тест ViewModel через
 `FakeItemRepository` + `StandardTestDispatcher`. Интеграционные
-тесты ViewModel (с реальным Room) **запрещены** AGENTS.md.
+тесты ViewModel (с реальным Room) **запрещены** правилом навыка
+(устоявшаяся практика проекта).
 
 ## Полный шаблон
 
@@ -74,11 +75,14 @@ viewModel = DetailScreenViewModel(
     logger = NoOpLogger(),
     savedStateHandle = savedStateHandle,
     reminderManager = reminderManager,
-    crashReporter = crashReporter
+    crashReporter = crashReporter,
+    resourceProvider = FakeResourceProvider()   // обязательный параметр
 )
 ```
 
-`mapOf("itemId" to testItemId)` — это имитация аргументов навигации
+`FakeResourceProvider` — nested private class теста (см.
+`project-conventions.md`); без `resourceProvider` пример не
+скомпилируется. `mapOf("itemId" to testItemId)` — это имитация аргументов навигации
 (`"item_detail/$testItemId"`), которые в проде Compose Navigation
 кладёт в handle.
 
@@ -95,7 +99,8 @@ viewModel = DetailScreenViewModel(
     savedStateHandle = SavedStateHandle(mapOf("itemId" to testItemId)),
     reminderManager = reminderManager,
     currentTimeMillisProvider = { nowMillis },   // фиксируем время
-    crashReporter = crashReporter
+    crashReporter = crashReporter,
+    resourceProvider = FakeResourceProvider()   // обязательный параметр
 )
 
 // ... действие, advanceUntilIdle
@@ -109,27 +114,40 @@ testDispatcher.scheduler.advanceUntilIdle()
 
 ```kotlin
 @Test
-fun when_item_not_found_then_remains_in_loading_state() = runTest {
+fun when_item_not_found_then_shows_error() = runTest {
     // Given - Repository не содержит элемент
+    val reminderManager = FakeReminderManager()      // см. references/fakes.md
+    val crashReporter = mockk<CrashReporter>(relaxed = true)
     val savedStateHandle = SavedStateHandle(mapOf("itemId" to 999L))
     viewModel = DetailScreenViewModel(
         repository = repository,
         logger = NoOpLogger(),
         savedStateHandle = savedStateHandle,
         reminderManager = reminderManager,
-        crashReporter = crashReporter
+        crashReporter = crashReporter,
+        resourceProvider = FakeResourceProvider()   // обязательный параметр
     )
 
     // When - Пытаемся загрузить несуществующий элемент
     testDispatcher.scheduler.advanceUntilIdle()
 
-    // Then - Должно остаться в состоянии Loading
+    // Then - Должно быть состояние Error с текстом из FakeResourceProvider
     val currentState = viewModel.uiState.value
-    assertTrue(currentState is DetailScreenState.Loading, "Должно остаться в состоянии Loading")
+    assertTrue(currentState is DetailScreenState.Error, "Должно быть состояние Error")
+    assertEquals(
+        "Событие не найдено",
+        (currentState as DetailScreenState.Error).message,
+        "Текст ошибки должен браться из ResourceProvider"
+    )
 }
 ```
 
 ## Полный пример: `MainScreenViewModelTest` (с DataStore + slot)
+
+Канонический полный шаблон — `references/EXAMPLE.md`, §2. Ключевой
+фрагмент настройки (`sortOrderFlow` имитирует persistence — вызов
+`setSortOrder` обновляет `sortOrderFlow.value`, и ViewModel получает
+эмиссию обратно через `dataStore.sortOrder`):
 
 ```kotlin
 private val sortOrderSlot = slot<SortOrder>()
@@ -151,27 +169,7 @@ fun setUp() {
 
     viewModel = MainScreenViewModel(repository, dataStore, mockk(relaxed = true))
 }
-
-@Test
-fun whenSortOrderChanged_thenSortsItems() = runTest {
-    // Given
-    repository.setItems(listOf(testItem1, testItem2))
-
-    // When
-    viewModel.updateSortOrder(SortOrder.ASCENDING)
-    testDispatcher.scheduler.advanceUntilIdle()
-
-    // Then
-    val state = viewModel.uiState.value as MainScreenState.Success
-    assertEquals(2, state.items.size)
-    assertEquals(SortOrder.ASCENDING, viewModel.sortOrder.value)
-    coVerify { dataStore.setSortOrder(SortOrder.ASCENDING) }
-}
 ```
-
-`MutableStateFlow` для `sortOrderFlow` имитирует persistence —
-вызов `setSortOrder` обновляет `sortOrderFlow.value`, и ViewModel
-получает эмиссию обратно через `dataStore.sortOrder`.
 
 ## Почему НЕ `runBlocking` для ViewModel
 
@@ -221,13 +219,17 @@ testDispatcher.scheduler.advanceUntilIdle()
 fun whenItemReemits_thenStateUpdates() = runTest {
     repository.setItems(listOf(testItem))
     testDispatcher.scheduler.advanceUntilIdle()
-    val stateAfterFirstLoad = viewModel.uiState.value as DetailScreenState.Success
+    val current = viewModel.uiState.value
+    assertTrue(current is DetailScreenState.Success, "После загрузки состояние должно быть Success")
+    val stateAfterFirstLoad = current as DetailScreenState.Success
 
     // Имитируем re-emit (например, после сохранения из Edit screen)
     repository.setItems(listOf(testItem.copy(timestamp = testItem.timestamp + 1)))
     testDispatcher.scheduler.advanceUntilIdle()
 
-    val stateAfterReemit = viewModel.uiState.value as DetailScreenState.Success
+    val updated = viewModel.uiState.value
+    assertTrue(updated is DetailScreenState.Success, "После re-emit состояние должно быть Success")
+    val stateAfterReemit = updated as DetailScreenState.Success
     assertEquals(stateAfterFirstLoad.item.id, stateAfterReemit.item.id)
 }
 ```

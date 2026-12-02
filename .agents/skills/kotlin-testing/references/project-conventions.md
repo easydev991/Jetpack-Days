@@ -1,10 +1,10 @@
 # Project Conventions
 
 Соглашения JetpackDays для unit-тестов. Часть из них —
-требования AGENTS.md (обязательные), часть — устоявшаяся практика
-(принятая, но гибкая).
+обязательные (требование AGENTS.md — только запрет `!!`; остальное —
+конвенции навыка и устоявшаяся практика проекта, принятая, но гибкая).
 
-## Обязательные (из AGENTS.md)
+## Обязательные
 
 ### Никакого `!!`
 
@@ -120,6 +120,28 @@ private class FakeReminderScheduler : ReminderScheduler
 private class FakeResourceProvider : ResourceProvider
 ```
 
+### Канонический `FakeResourceProvider` для ViewModel
+
+Тесты `DetailScreenViewModel` / `CreateEditScreenViewModel` передают
+`resourceProvider = FakeResourceProvider()` (обязательный параметр
+конструктора). Fake — nested private class теста (пример по
+`DetailScreenViewModelTest`):
+
+```kotlin
+private class FakeResourceProvider : ResourceProvider {
+    override fun getString(
+        resId: Int,
+        vararg formatArgs: Any
+    ): String =
+        when (resId) {
+            ResourceIds.EVENT_NOT_FOUND -> "Событие не найдено"
+            else -> "Строка по умолчанию: $resId"
+        }
+}
+```
+
+Для остальных случаев достаточно `mockk(relaxed = true)`.
+
 ### `lateinit var` для всего, что создаётся в `@BeforeEach`
 
 ```kotlin
@@ -179,21 +201,20 @@ class CalculateDaysDifferenceUseCaseTest
 class MainScreenViewModelTest
 ```
 
-## Запреты (из AGENTS.md)
+## Запреты
 
 ### Запрет новых интеграционных тестов ViewModel
 
-Причина (из AGENTS.md и опыта проекта):
+Правило самого навыка (устоявшаяся практика проекта). Причина (опыт
+проекта):
 - `runBlocking` конфликтует с `viewModelScope.launch`
 - Flow репозитория не активируется в тестах
 - Тесты зависают или падают
 - Unit-тесты с MockK обеспечивают лучшее покрытие
 
-В JetpackDays часть интеграционных тестов ViewModel была отключена
-(`@Ignore`) именно из-за этих сложностей.
-
-Существующие интеграционные тесты ViewModel (если они есть в
-`androidTest/`) обслуживай как есть, но **не создавай новых**.
+Существующие интеграционные тесты ViewModel (например,
+`RootScreenViewModelIntegrationTest` в `app/src/test/.../ui/viewmodel/`
+и тесты в `androidTest/`) обслуживай как есть, но **не создавай новых**.
 
 ### Запрет Mockito / Mockito-Kotlin
 
@@ -211,6 +232,7 @@ class MainScreenViewModelTest
 
 - `@DisplayName` — опционально, не злоупотребляй.
 - `@Nested` — не используется в проекте, но JUnit 5 поддерживает.
-- `ParameterizedTest` — не используется (хотя `@CsvSource` доступен).
-  Если появится повторяющаяся логика — переходи на параметризацию.
+- `ParameterizedTest` — используется точечно (`IconManagerTest`,
+  `MoreScreenViewModelTest`). Для новой повторяющейся логики —
+  переходи на параметризацию (`@CsvSource` доступен).
 - Импорт `assertEquals` через `*` — не принят, но и не запрещён.

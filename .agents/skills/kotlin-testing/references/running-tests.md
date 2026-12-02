@@ -28,6 +28,12 @@ python3 scripts/test_report.py
 
 ## Прямой Gradle
 
+> **Важно:** прямые gradle-вызовы мимо `make` не подцепляют
+> `_ensure_secrets` — на чистом чекауте они упадут с
+> «google-services.json not found». На чистом чекауте используй только
+> `make test`; прямой gradle — после того как секреты уже подтянуты
+> (например, после первого `make test` / `make build`). См. AGENTS.md.
+
 ```bash
 # Все unit-тесты (без отчёта)
 ./gradlew test
@@ -141,11 +147,14 @@ ViewModel использует `Logger` напрямую. Замени на `NoO
 
 ## Советы для CI
 
-- Используй `--console=plain` для логов без прогресс-бара.
-- Используй `--no-daemon` для CI (избегает проблем с кэшем демона):
+- Основной путь — `make test`: он подцепляет секреты
+  (`_ensure_secrets`) и уже включает нужные флаги для CI
+  (`--console=plain` и т.п.).
+- Прямой gradle-вызов в CI допустим только после того, как секреты
+  уже подтянуты (см. предупреждение в разделе «Прямой Gradle»); для
+  flavor-aware прогона используйте конкретную задачу
+  (`testGithubDebugUnitTest`), голый `test` — агрегатор без `--tests`:
 
   ```bash
-  ./gradlew test --no-daemon --console=plain
+  ./gradlew testGithubDebugUnitTest --no-daemon --console=plain
   ```
-
-- `make test` уже включает нужные флаги для CI.

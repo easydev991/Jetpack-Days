@@ -97,11 +97,10 @@ assertEquals(3, AppTheme.entries.size, "Должны быть 3 значения
 @Test
 fun invoke_whenJsonInvalid_thenThrowsSerializationException() = runTest {
     // Given
-    val invalidJson = "{ invalid json }"
-    val uri = mockk<Uri>()
+    val invalidJson = "{ invalid json }".byteInputStream()
 
     // When & Then
-    val thrown = runCatching { useCase(uri, invalidJson) }.exceptionOrNull()
+    val thrown = runCatching { useCase(invalidJson) }.exceptionOrNull()
     assertTrue(thrown is SerializationException, "Должна быть SerializationException")
 }
 ```

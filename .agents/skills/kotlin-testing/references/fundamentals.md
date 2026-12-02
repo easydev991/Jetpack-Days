@@ -39,7 +39,7 @@ import org.junit.jupiter.api.AfterEach
 функции и camelCase внутри сегментов (`invoke_whenAfterIntervalDays_
 thenKeepsCurrentTimeOfDayAndAddsDays`, `whenViewModelCreated_
 thenLoadsAllItems`) допустимы — канонические тесты проекта используют
-оба варианта. Главное — без обратных кавычек (запрещено AGENTS.md).
+оба варианта. Главное — без обратных кавычек (проектная конвенция).
 
 **Хорошо:**
 
@@ -74,12 +74,12 @@ fun totaldays_в_calculated_содержит_общее_количество_д�
 @Test
 fun calculate_when_1_day_difference_then_returns_1_day() {
     // Given
-    val currentDate = LocalDate.now()
+    val currentDate = LocalDate.of(2026, 4, 27)  // детерминированно
     val eventDate = currentDate.minusDays(1)
     val timestamp = eventDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
     // When
-    val result = useCase(eventTimestamp = timestamp)
+    val result = useCase(eventTimestamp = timestamp, currentDate = currentDate)
 
     // Then
     assertTrue(result is DaysDifference.Calculated, "Результат должен быть Calculated")
@@ -102,11 +102,11 @@ class CalculateDaysDifferenceUseCaseTest {
     @Test
     fun calculate_when_same_day_then_returns_today() {
         // Given
-        val today = LocalDate.now()
+        val today = LocalDate.of(2026, 4, 27)  // детерминированно
         val timestamp = today.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
         // When
-        val result = useCase(eventTimestamp = timestamp)
+        val result = useCase(eventTimestamp = timestamp, currentDate = today)
 
         // Then
         assertTrue(result is DaysDifference.Today, "Результат должен быть Today")
@@ -138,8 +138,6 @@ class MainScreenViewModelTest {
         Dispatchers.setMain(testDispatcher)
 
         repository = FakeItemRepository()
-        // Logger (последний слот) — предпочтительнее NoOpLogger(),
-        // mockk(relaxed = true) — допустимая альтернатива (project-conventions.md)
         viewModel = MainScreenViewModel(repository, mockk(relaxed = true), mockk(relaxed = true))
     }
 
@@ -150,6 +148,10 @@ class MainScreenViewModelTest {
     // ... tests
 }
 ```
+
+Канонический полный шаблон этого тест-класса — `references/EXAMPLE.md`,
+§2; выбор `Logger` (`NoOpLogger()` или `mockk(relaxed = true)`) —
+`project-conventions.md`.
 
 ## KDoc на тест-классе
 
@@ -172,8 +174,8 @@ class MainScreenViewModelTest
 ## `@DisplayName` (опционально)
 
 JUnit 5 поддерживает `@DisplayName("...")` для читаемого имени в
-IDE/отчётах. В проекте используется редко (только в
-`AppSettingsDataStoreTest`), но допустимо:
+IDE/отчётах. В проекте используется точечно (например, в
+`AppSettingsDataStoreTest`, `ThemeIconViewModelTest`), но допустимо:
 
 ```kotlin
 @DisplayName("Тесты для моделей настроек")

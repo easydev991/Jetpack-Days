@@ -34,8 +34,13 @@ Unit-тесты Kotlin-кода в JetpackDays. Стек: **JUnit 5**
    допустимые вариации — `references/fundamentals.md`.
 4. **Никакого `!!`** — `?.`, `?:`, `let`, `checkNotNull`. Требование
    AGENTS.md (примеры — `references/project-conventions.md`).
-5. **MockK — для stateless-интерфейсов** (`Logger`, `DataStore`,
-   `ResourceProvider`); **Fake на `MutableStateFlow` — для
+5. **MockK — для `Logger` и `DataStore`**; `DataStore`
+   (`AppSettingsDataStore`) — класс, требует явных `every`/`coEvery`-стабов
+   (пример — `references/viewmodel-testing.md`, `MainScreenViewModelTest`);
+   `ResourceProvider` — `mockk(relaxed = true)`, а в тестах
+   `DetailScreenViewModel` / `CreateEditScreenViewModel` —
+   `FakeResourceProvider` (`references/project-conventions.md`);
+   **Fake на `MutableStateFlow` — для
    `ItemRepository`** и любых Flow-эмиссий (`references/fakes.md`);
    `ReminderRepositoryImpl` тестируется через `FakeReminderDao`
    (`references/data-layer.md`).
@@ -48,7 +53,8 @@ Unit-тесты Kotlin-кода в JetpackDays. Стек: **JUnit 5**
    ViewModel-тесте (`references/viewmodel-testing.md`).
 9. **`advanceUntilIdle()` после каждого действия ViewModel** — иначе
    корутины не отработают (`references/viewmodel-testing.md`).
-10. **Use Case возвращают `Result<T>`** — assert-паттерны
+10. **Use Case с I/O возвращают `Result<T>`** — assert-паттерны;
+    pure-Use Case (без I/O) возвращают доменное значение напрямую
     (`references/use-cases.md`).
 11. **`Logger` в тестах ViewModel — `NoOpLogger` или
     `mockk(relaxed = true)`, не смешивать**
@@ -102,7 +108,7 @@ Unit-тесты Kotlin-кода в JetpackDays. Стек: **JUnit 5**
 |---|---|
 | Тест ViewModel зависает | Не `runBlocking` с `viewModelScope.launch` — `runTest` + `StandardTestDispatcher` + `advanceUntilIdle()` (`references/viewmodel-testing.md`) |
 | `flowOf(...)` не доезжает до UI state | Заменить `mockk()` для `ItemRepository` на Fake на `MutableStateFlow` (`references/fakes.md`) |
-| `coEvery { repo.getAllItems() }` не компилируется | Метод не suspend — нужен `every` (правило 6) |
+| `coEvery { repo.getAllItems() }` на не-suspend методе | Компилируется, но не принят — используй `every` (правило 6) |
 | `StateFlow` с `WhileSubscribed` отдаёт initialValue | Подпишись до `advanceUntilIdle()`: `backgroundScope.launch { flow.collect { } }` — см. `references/viewmodel-testing.md`, раздел «StateFlow с `WhileSubscribed`» |
 | Mockito в импортах | Только MockK (`references/project-conventions.md`) |
 

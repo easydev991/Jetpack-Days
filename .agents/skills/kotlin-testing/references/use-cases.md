@@ -16,12 +16,12 @@ class CalculateDaysDifferenceUseCaseTest {
     @Test
     fun calculate_when_1_day_difference_then_returns_1_day() {
         // Given
-        val currentDate = LocalDate.now()
+        val currentDate = LocalDate.of(2026, 4, 27)  // детерминированно
         val eventDate = currentDate.minusDays(1)
         val timestamp = eventDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
         // When
-        val result = useCase(eventTimestamp = timestamp)
+        val result = useCase(eventTimestamp = timestamp, currentDate = currentDate)
 
         // Then
         assertTrue(result is DaysDifference.Calculated, "Результат должен быть Calculated")
@@ -86,8 +86,8 @@ class FormatDaysTextUseCaseTest {
 
 `BuildReminderUseCase` возвращает `Result<Reminder>` — ошибки для
 невалидных входов. Тесты проверяют обе ветки. Канонический полный
-класс — `references/EXAMPLE.md`, раздел «1. Use Case без
-зависимостей + `Result<T>` + Clock»: happy path с `Clock.fixed`
+класс — `references/EXAMPLE.md`, раздел «1. Use Case с Clock +
+`Result<T>`»: happy path с `Clock.fixed`
 и `invoke_whenAfterIntervalAmountIsZero_thenReturnsFailure`.
 
 ## `Result<T>` — assert-паттерны
@@ -171,16 +171,18 @@ class ExportBackupUseCaseTest {
     }
 
     @Test
-    fun invoke_when_exporting_then_contains_format_android() = runBlocking {
+    fun invoke_when_exporting_then_returns_success() = runBlocking {
         // Given
         val items = listOf(testItem)
-        coEvery { repository.getAllItems() } returns flowOf(items)
+        // mockk здесь допустим: Flow собирается один раз внутри suspend-функции.
+        // Для реактивных ViewModel-тестов правило 5 SKILL.md требует Fake на MutableStateFlow.
+        every { repository.getAllItems() } returns flowOf(items)
 
         // When
         val result = useCase(outputStream)
 
         // Then
-        assertTrue(result.isSuccess)
+        assertTrue(result.isSuccess, "Экспорт бэкапа должен завершиться успешно")
     }
 }
 ```

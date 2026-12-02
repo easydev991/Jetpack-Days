@@ -13,9 +13,12 @@ private val logger: Logger = mockk()
 private val logger: Logger = mockk(relaxed = true)
 ```
 
-`relaxed = true` удобен для `Logger`, `DataStore`, простых интерфейсов,
-где методов много и они не центральные. **Не используй `relaxed` для
-репозиториев с Flow** — там нужны Fake (см. `references/fakes.md`).
+`relaxed = true` удобен для `Logger`, `ResourceProvider` и простых
+интерфейсов, где методов много и они не центральные. **Не используй
+`relaxed` для репозиториев с Flow** — там нужны Fake
+(см. `references/fakes.md`). DataStore (`AppSettingsDataStore`) — класс,
+требует явных `every`/`coEvery`-стабов (см. SKILL.md, правило 5;
+пример — `references/viewmodel-testing.md`, `MainScreenViewModelTest`).
 
 ## `every` / `coEvery`
 
@@ -121,11 +124,12 @@ coVerify { mockRepo.insertItem(item) }
 
 ### Flow-возвращающий метод — `every`, не `coEvery`
 
-`fun getAllItems(): Flow<List<Item>>` — не suspend, поэтому `coEvery`
-на нём не компилируется:
+`fun getAllItems(): Flow<List<Item>>` — не suspend, поэтому для него
+используй `every`. Технически `coEvery` на не-suspend методе
+скомпилируется и сработает, но в проекте не принят:
 
 ```kotlin
-// НЕПРАВИЛЬНО — метод не suspend
+// НЕ ПРИНЯТО — метод не suspend
 coEvery { mockRepo.getAllItems() } returns flowOf(items)
 
 // ПРАВИЛЬНО
