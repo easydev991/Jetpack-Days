@@ -72,13 +72,15 @@ guard_domain: _ensure_secrets
 	./gradlew test$(FLAVOR_TITLE)DebugUnitTest --tests "com.dayscounter.domain.DomainPurityTest" --quiet
 
 ## android-test: Запуск интеграционных тестов на Android устройстве. ANDROID_TEST_FILTER=ClassName#method фильтрует один тест/класс для быстрой итерации. Использование: make android-test FLAVOR=github.
-android-test: _ensure_secrets _ensure_animations_off
+android-test: _ensure_secrets _ensure_animations_off _require_device
 	@if [ -f scripts/android_test_report.py ]; then chmod +x scripts/android_test_report.py; fi
 	# ponytail: timeout_msec=60000 — каждый тест получает жёсткий потолок 60с: зависание
 	# (например, гонка waitForIdle при rotation на эмуляторе) превращается в падение теста,
 	# а не в бесконечное висение прогона.
-	./gradlew connected$(FLAVOR_TITLE)DebugAndroidTest --console=plain $(ANDROID_TEST_FILTER_FLAGS) -Pandroid.testInstrumentationRunnerArguments.timeout_msec=60000
-	ANDROID_TEST_GRADLE_EXIT_CODE=$$? python3 scripts/android_test_report.py $(FLAVOR)Debug
+	zsh scripts/gradle_heartbeat.sh ./gradlew connected$(FLAVOR_TITLE)DebugAndroidTest --console=plain $(ANDROID_TEST_FILTER_FLAGS) -Pandroid.testInstrumentationRunnerArguments.timeout_msec=60000
+	ANDROID_TEST_GRADLE_EXIT_CODE=$$? python3 scripts/android_test_report.py $(FLAVOR)Debug \
+		|| { $(call set_animation_scales,1,warn,$(RED)Отчёт не прошёл, но анимации восстановлены$(RESET)); exit 1; }; \
+	$(call set_animation_scales,1,warn,$(GREEN)Анимации восстановлены (масштабы 1.0)$(RESET))
 
 # ponytail: ANDROID_TEST_FILTER пробрасывается в gradle как -Pandroid.testInstrumentationRunnerArguments.class=...
 # Пустое значение не передаётся, чтобы не ломать прогон без фильтра.
@@ -96,21 +98,36 @@ test-all: _ensure_secrets
 	@echo "Интеграционные: app/build/reports/androidTests/connected/$(FLAVOR)Debug/index.html"
 
 ## emulator-fast: Отключить анимации эмулятора для ускорения androidTest. Вызывать после каждого старта эмулятора; откат — те же три команды со значением 1.
-# Запись сверяется read-back: масштабы умеют сами откатываться в 1.0 уже после
-# записи (дрейф на стороне системы эмулятора; наблюдалось 2026-10-08 — это дало
-# ×3 к длительности прогонов) — запись не прижилась → exit 1.
+# Макрос set_animation_scales: $(1)=масштаб, $(2)=fail|warn (реакция на неуспех read-back),
+# $(3)=метка успеха. Запись сверяется read-back: масштабы умеют сами откатываться
+# в 1.0 уже после записи (дрейф на стороне системы эмулятора; наблюдалось 2026-10-08 —
+# это дало ×3 к длительности прогонов) — запись не прижилась → fail exit 1 / warn.
+define set_animation_scales
+FAILED=0; \
+for k in window_animation_scale transition_animation_scale animator_duration_scale; do \
+	adb shell settings put global $$k $(1); \
+	V=$$(adb shell settings get global $$k | tr -d '\r'); \
+	if [ "$$V" != "$(1)" ]; then \
+		printf "$(RED)[FAIL] $$k = $$V (ожидалось $(1)) — запись не прижилась$(RESET)\n"; \
+		FAILED=1; \
+	fi; \
+done; \
+if [ $$FAILED -ne 0 ]; then \
+	if [ "$(2)" = "fail" ]; then exit 1; else printf "$(YELLOW)Не удалось выставить масштабы анимаций (прогон не валим)$(RESET)\n"; fi; \
+else \
+	printf "$(3)\n"; \
+fi
+endef
+
 emulator-fast:
-	@FAILED=0; \
-	for k in window_animation_scale transition_animation_scale animator_duration_scale; do \
-		adb shell settings put global $$k 0; \
-		V=$$(adb shell settings get global $$k | tr -d '\r'); \
-		if [ "$$V" != "0" ]; then \
-			printf "$(RED)[FAIL] $$k = $$V (ожидалось 0) — запись не прижилась$(RESET)\n"; \
-			FAILED=1; \
-		fi; \
-	done; \
-	if [ $$FAILED -ne 0 ]; then exit 1; fi; \
-	printf "$(GREEN)Анимации выключены (read-back сверен)$(RESET)\n"
+	@$(call set_animation_scales,0,fail,$(GREEN)Анимации выключены (read-back сверен)$(RESET))
+
+# preflight: без живого девайса падаем сразу с внятным сообщением, а не после долгой сборки APK
+_require_device:
+	@if ! adb get-state >/dev/null 2>&1; then \
+		printf "$(RED)[FAIL] Нет подключённого устройства/эмулятора (adb devices пуст)$(RESET)\n"; \
+		exit 1; \
+	fi
 
 # дрейф масштабов после записи — чиним перед каждым прогоном (эмулятора нет — no-op)
 _ensure_animations_off:
@@ -123,7 +140,7 @@ lint: lint-android
 	./gradlew ktlintCheck
 	./gradlew app:detekt
 	@if command -v markdownlint >/dev/null 2>&1; then \
-		markdownlint "**/*.md" ".opencode/rules/*.md"; \
+		markdownlint "**/*.md" ".agents/rules/*.md"; \
 	else \
 		echo "$(YELLOW)markdownlint-cli не установлен. Для установки: npm install -g markdownlint-cli$(RESET)"; \
 	fi
@@ -137,7 +154,7 @@ format:
 	./gradlew ktlintFormat
 	./gradlew app:detekt -Pdetekt.autoCorrect=true
 	@if command -v markdownlint >/dev/null 2>&1; then \
-		markdownlint --fix "**/*.md" ".opencode/rules/*.md"; \
+		markdownlint --fix "**/*.md" ".agents/rules/*.md"; \
 	else \
 		echo "$(YELLOW)markdownlint-cli не установлен. Для установки: npm install -g markdownlint-cli$(RESET)"; \
 	fi
@@ -464,6 +481,9 @@ _build_screenshots_apk: _ensure_secrets
 	@rm -rf screenshot-tests/build/outputs/apk
 	@printf "$(YELLOW)Собираю APK для скриншотов...$(RESET)\n"
 	@./gradlew :app:assembleRustoreDebug :screenshot-tests:assembleDebug --quiet
+	@mkdir -p app/build/outputs/apk/debug
+	@cp app/build/outputs/apk/rustore/debug/app-rustore-debug.apk app/build/outputs/apk/debug/app-debug.apk
+	@printf "$(GREEN)APK для скриншотов готовы (flavor-APK скопирован в путь Fastfile)$(RESET)\n"
 
 ## _cleanup_screenshots_apk: Удалить APK артефакты после генерации скриншотов
 _cleanup_screenshots_apk:
@@ -565,4 +585,4 @@ rustore-commit:
 ## all: Полная проверка (сборка + тесты + линтер) и установка APK на устройство
 all: check install
 
-.PHONY: build clean test scripts-test guard_domain lint lint-android format check install all android-test memory-check test-all android-test-report screenshots screenshots-ru screenshots-en update_readme update_readme_versions _build_screenshots_apk _cleanup_screenshots_apk _ensure_fastlane _ensure_secrets _ensure_animations_off setup setup_fastlane setup_ssh setup_git_hooks update_fastlane fastlane help rustore rustore-draft rustore-commit whats-new apk _load_secrets _check_rbenv _check_ruby _check_ruby_version_file _check_bundler _check_gemfile _install_gemfile_deps _check_markdownlint emulator-fast
+.PHONY: build clean test scripts-test guard_domain lint lint-android format check install all android-test memory-check test-all android-test-report screenshots screenshots-ru screenshots-en update_readme update_readme_versions _build_screenshots_apk _cleanup_screenshots_apk _ensure_fastlane _ensure_secrets _ensure_animations_off _require_device setup setup_fastlane setup_ssh setup_git_hooks update_fastlane fastlane help rustore rustore-draft rustore-commit whats-new apk _load_secrets _check_rbenv _check_ruby _check_ruby_version_file _check_bundler _check_gemfile _install_gemfile_deps _check_markdownlint emulator-fast

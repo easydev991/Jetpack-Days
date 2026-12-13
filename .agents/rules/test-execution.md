@@ -46,11 +46,26 @@ python3 scripts/android_test_report.py GithubDebug   # androidTest (аргуме
 `testGithubDebugUnitTest`, `compileGithubDebugUnitTestKotlin`, ...).
 Работают корневые `test` / `lint` / `ktlintCheck` / `app:detekt`.
 
+**Gotcha `make -n`:** `make -n <цель>` не dry-run для целей, чьи рецепты
+содержат `$(MAKE)` — make реально исполняет такие строки (запуск
+sub-make нельзя показать «на бумаге»).
+
+## Restore анимаций и heartbeat
+
+`android-test` выставляет масштабы анимаций 0 перед прогоном и
+восстанавливает в 1.0 после (и при успехе, и при падении отчёта) — после
+прогона вручную `make emulator-fast` не нужен; в выводе в конце —
+«Анимации восстановлены (масштабы 1.0)». Gradle-строка идёт через
+`scripts/gradle_heartbeat.sh`: пока gradle молчит, раз в 30 с печатается
+`[heartbeat +Ns]` — долгие сборки не выглядят зависанием. Unit `test`
+heartbeat не использует (прогон ~30 с).
+
 ## Эмулятор для androidTest
 
 Без подключённого эмулятора/устройства androidTest не запустятся — это
 ожидаемо, не повторять попытки. Проверка — `adb devices` (или
-`mobile_list_available_devices` через MCP).
+`mobile_list_available_devices` через MCP). Preflight `_require_device` в
+`android-test` падает с внятным сообщением до сборки APK.
 
 ## Полные руководства
 

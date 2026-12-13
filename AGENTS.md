@@ -63,8 +63,8 @@ Hilt не используется; пересмотреть при росте (
 ## Сборка / Линт / Тесты
 
 Все команды — через `make` (`make help` — полный список). Полные команды
-прогонов и подводные камни gradle-задач — `.opencode/rules/test-execution.md`;
-подключение эмулятора — `.opencode/rules/android-emulator.md` (грузятся
+прогонов и подводные камни gradle-задач — `.agents/rules/test-execution.md`;
+подключение эмулятора — `.agents/rules/android-emulator.md` (грузятся
 агентам автоматически, здесь не дублируются). Цели `make build` / `make test` /
 `make install` / `make android-test` / `make memory-check` сами подтягивают
 секреты через SSH.
@@ -85,7 +85,7 @@ found» без пояснения.
 
 - Unit (`app/src/test/`) — навык `kotlin-testing`; androidTest
   (`app/src/androidTest/`) — навык `kotlin-ui-testing`; прогоны —
-  `.opencode/rules/test-execution.md`
+  `.agents/rules/test-execution.md`
 - TDD: тесты раньше реализации; Compose — после покрытия логики тестами
   (детали пирамиды и AAA — навык `kotlin-testing`)
 

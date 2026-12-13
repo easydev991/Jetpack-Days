@@ -63,6 +63,9 @@ app/google-services.json
 # Serena memories (локальные заметки агента; могут содержать sensitive info — пути к репо, ID, токены)
 .serena/memories/
 
+# Журналы прогонов воркфлоу
+.opencode/workflows/runs/
+
 # Release builds (AAB files)
 *.aab
 

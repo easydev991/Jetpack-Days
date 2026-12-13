@@ -21,7 +21,12 @@ if (secretsPropertiesFile.exists()) {
 
 android {
     namespace = "com.dayscounter"
-    compileSdk = 37
+    compileSdk {
+        version =
+            release(37) {
+                minorApiLevel = 2
+            }
+    }
 
     defaultConfig {
         applicationId = "com.dayscounter"

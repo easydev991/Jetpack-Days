@@ -10,19 +10,19 @@ repo_dir="${1:-.}"
 kotlin_version=$(sed -n 's/^kotlin = "\(.*\)"$/\1/p' "$repo_dir/gradle/libs.versions.toml" | head -n 1)
 agp_version=$(sed -n 's/^agp = "\(.*\)"$/\1/p' "$repo_dir/gradle/libs.versions.toml" | head -n 1)
 gradle_version=$(sed -n 's/.*gradle-\(.*\)-bin.zip.*/\1/p' "$repo_dir/gradle/wrapper/gradle-wrapper.properties" | head -n 1)
-compile_sdk=$(sed -n 's/^[[:space:]]*compileSdk = \([0-9]*\)$/\1/p' "$repo_dir/app/build.gradle.kts" | head -n 1)
+compile_sdk=$(sed -n 's/.*release(\([0-9]*\)).*/\1/p' "$repo_dir/app/build.gradle.kts" | head -n 1)
 min_sdk=$(sed -n 's/^[[:space:]]*minSdk = \([0-9]*\)$/\1/p' "$repo_dir/app/build.gradle.kts" | head -n 1)
 
-if [ -z "$kotlin_version" ] || [ -z "$agp_version" ] || [ -z "$gradle_version" ] \
-   || [ -z "$compile_sdk" ] || [ -z "$min_sdk" ]; then
-    echo "✗ Не удалось извлечь версии из gradle-файлов — бейджи README не обновлены."
-    exit 1
+if [ -z "$kotlin_version" ] || [ -z "$agp_version" ] || [ -z "$gradle_version" ] ||
+	[ -z "$compile_sdk" ] || [ -z "$min_sdk" ]; then
+	echo "✗ Не удалось извлечь версии из gradle-файлов — бейджи README не обновлены."
+	exit 1
 fi
 
-if ! grep -q '<!-- BEGIN_VERSIONS -->' "$repo_dir/README.md" \
-   || ! grep -q '<!-- END_VERSIONS -->' "$repo_dir/README.md"; then
-    echo "✗ Версионные маркеры не найдены в README.md"
-    exit 1
+if ! grep -q '<!-- BEGIN_VERSIONS -->' "$repo_dir/README.md" ||
+	! grep -q '<!-- END_VERSIONS -->' "$repo_dir/README.md"; then
+	echo "✗ Версионные маркеры не найдены в README.md"
+	exit 1
 fi
 
 new_block="[<img alt=\"Kotlin Version\" src=\"https://img.shields.io/badge/Kotlin_Version-$kotlin_version-purple\">](https://kotlinlang.org/)
@@ -34,17 +34,17 @@ new_block="[<img alt=\"Kotlin Version\" src=\"https://img.shields.io/badge/Kotli
 tmp_file=$(mktemp) || exit 1
 block_file=$(mktemp) || exit 1
 trap 'rm -f "$tmp_file" "$block_file"' EXIT
-printf '%s\n' "$new_block" > "$block_file"
+printf '%s\n' "$new_block" >"$block_file"
 if awk -v blockfile="$block_file" '
     /^<!-- BEGIN_VERSIONS -->$/ { print; inblock=1
         while ((getline line < blockfile) > 0) print line
         next }
     inblock && /^<!-- END_VERSIONS -->$/ { inblock=0 }
     !inblock { print }
-' "$repo_dir/README.md" > "$tmp_file"; then
-    mv "$tmp_file" "$repo_dir/README.md"
-    echo "✓ Versions updated successfully"
+' "$repo_dir/README.md" >"$tmp_file"; then
+	mv "$tmp_file" "$repo_dir/README.md"
+	echo "✓ Versions updated successfully"
 else
-    echo "✗ Failed to update versions"
-    exit 1
+	echo "✗ Failed to update versions"
+	exit 1
 fi

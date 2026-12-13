@@ -21,5 +21,13 @@
       "enabled": false
     }
   },
-  "instructions": [".opencode/rules/*.md"]
+  "instructions": [".agents/rules/*.md"],
+  "permissions": {
+    "bash": {
+      "bash scripts/*": "allow",
+      "zsh scripts/*": "allow",
+      "sh scripts/*": "allow",
+      "python3 scripts/*": "allow"
+    }
+  }
 }
