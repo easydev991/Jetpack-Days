@@ -10,7 +10,6 @@ data class ContextMenuParams(
     val item: Item,
     val menuOffset: DpOffset,
     val onDismiss: () -> Unit,
-    val onItemClick: (Long) -> Unit,
     val onEditClick: (Long) -> Unit,
     val onDeleteClick: (Item) -> Unit
 )

@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -359,25 +358,12 @@ private fun ListItemWrapper(
  * Контекстное меню для элемента списка.
  */
 @Composable
-private fun ContextMenu(params: ContextMenuParams) {
+internal fun ContextMenu(params: ContextMenuParams) {
     DropdownMenu(
         expanded = true,
         onDismissRequest = params.onDismiss,
         offset = params.menuOffset
     ) {
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.context_menu_view)) },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Filled.Visibility,
-                    contentDescription = null
-                )
-            },
-            onClick = {
-                params.onDismiss()
-                params.onItemClick(params.item.id)
-            }
-        )
         DropdownMenuItem(
             text = { Text(stringResource(R.string.context_menu_edit)) },
             leadingIcon = {
@@ -454,7 +440,6 @@ private fun ItemsListContent(params: ItemsListParams) {
                     item = item,
                     menuOffset = menuOffset,
                     onDismiss = { contextMenuItem = null },
-                    onItemClick = params.onItemClick,
                     onEditClick = params.onEditClick,
                     onDeleteClick = { params.viewModel.requestDelete(it) }
                 )
