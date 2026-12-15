@@ -6,10 +6,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -23,11 +23,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SearchBar
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.dimensionResource
@@ -244,12 +247,15 @@ internal fun ErrorContent(
 /**
  * Поле поиска для фильтрации списка записей.
  *
- * Использует не-deprecated сигнатуру `SearchBar(inputField, expanded, onExpandedChange)`
- * из material3 1.4.0 (`SearchBar.kt:534`). Режим разворота (`expanded = true`) намеренно не
- * используется: показ/скрытие поля управляется отдельным `AnimatedVisibility` в [ScreenBody].
- * `trailingIcon` (крестик очистки) отрисовывается через слот `SearchBarDefaults.InputField.trailingIcon`
- * — Material3 сам позиционирует его внутри Surface inputField (`SearchBar.kt:1711-1714`), отдельная
- * overlay-обёртка не требуется.
+ * Использует state-based сигнатуру `SearchBar(state, inputField)` + `SearchBarDefaults.InputField`
+ * с `TextFieldState`/`SearchBarState` (новый API material3). Режим разворота намеренно не
+ * используется: показ/скрытие поля управляется отдельным `AnimatedVisibility` в [ScreenBody],
+ * развёрнутый экран результатов не композируется, поэтому `animateToExpanded` на фокусе ничего
+ * не рисует. `trailingIcon` (крестик очистки) отрисовывается через слот
+ * `SearchBarDefaults.InputField.trailingIcon`.
+ *
+ * Состояние текста живёт в ViewModel как `String`: [textFieldState] синхронизируется с ним
+ * в обе стороны (ввод → VM через snapshotFlow; внешний сброс → поле через guard в LaunchedEffect).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -258,14 +264,28 @@ internal fun SearchField(
     onSearchQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val searchBarState = rememberSearchBarState()
+    val textFieldState = rememberTextFieldState(searchQuery)
+
+    // ввод пользователя → ViewModel
+    LaunchedEffect(textFieldState) {
+        snapshotFlow { textFieldState.text.toString() }
+            .collect { onSearchQueryChange(it) }
+    }
+    // внешний сброс (например, очистка) → поле; guard исключает цикл синхронизации
+    LaunchedEffect(searchQuery) {
+        if (textFieldState.text.toString() != searchQuery) {
+            textFieldState.edit { replace(0, length, searchQuery) }
+        }
+    }
+
     SearchBar(
+        state = searchBarState,
         inputField = {
             SearchBarDefaults.InputField(
-                query = searchQuery,
-                onQueryChange = onSearchQueryChange,
+                textFieldState = textFieldState,
+                searchBarState = searchBarState,
                 onSearch = { },
-                expanded = false,
-                onExpandedChange = { },
                 placeholder = { Text(stringResource(R.string.search)) },
                 leadingIcon = {
                     Icon(
@@ -285,12 +305,6 @@ internal fun SearchField(
                 }
             )
         },
-        expanded = false,
-        onExpandedChange = { },
-        modifier = modifier,
-        windowInsets = WindowInsets(0, 0, 0, 0)
-    ) {
-        // пустой content: suggestions/историю не показываем,
-        // in-memory фильтрация уже применена через ViewModel
-    }
+        modifier = modifier
+    )
 }

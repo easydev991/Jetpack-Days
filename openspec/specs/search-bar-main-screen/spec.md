@@ -66,21 +66,20 @@
 
 ### Requirement: Search Bar Material 3 Component
 
-`SearchField` **MUST** быть реализован через `SearchBar` из material3 1.4.0 (не `DockedSearchBar`, не `OutlinedTextField`, не собственная реализация). Используется сигнатура `SearchBar(inputField, expanded, onExpandedChange, ...)` с `expanded = false` и пустой `content {}`. Внутри `inputField` — `SearchBarDefaults.InputField(query, onQueryChange, onSearch = { }, expanded = false, onExpandedChange = { }, ...)`.
+`SearchField` **MUST** быть реализован через state-based `SearchBar` из material3 (не `DockedSearchBar`, не `OutlinedTextField`, не собственная реализация). Используется сигнатура `SearchBar(state, inputField, ...)` с `rememberSearchBarState()` (initial `Collapsed`). Внутри `inputField` — `SearchBarDefaults.InputField(textFieldState, searchBarState, onSearch = { }, ...)` с `rememberTextFieldState()`. Устаревшая сигнатура `SearchBar(inputField, expanded, onExpandedChange, ...)` с `expanded = false` и пустым `content {}` **SHALL NOT** использоваться — в material3 она deprecated. Развёрнутый экран результатов **SHALL NOT** композироваться: режим разворота не используется, показ/скрытие поля управляется `AnimatedVisibility` в `ScreenBody`.
 
-`windowInsets` **MUST** быть явно передан как `WindowInsets(0, 0, 0, 0)` для подавления дефолтного top status-bar inset (`SearchBarDefaults.windowInsets`).
+Текст запроса **MUST** жить в ViewModel как `String`: `TextFieldState` синхронизируется с ним в обе стороны — ввод пользователя → ViewModel через `snapshotFlow { textFieldState.text }`, внешний сброс (очистка) → поле через `LaunchedEffect` с guard от цикла синхронизации. Параметр `windowInsets` у нового API отсутствует: дефолтный top status-bar inset не добавляется (поведение эквивалентно прежнему `WindowInsets(0, 0, 0, 0)`).
 
 `@OptIn(ExperimentalMaterial3Api::class)` **SHALL** применяться на уровне `SearchField`.
 
 Реализация **MUST NOT** содержать overlay-`Box` или другое абсолютное позиционирование вокруг `SearchBar` — весь UI реализуется через стандартные слоты Material3 (`leadingIcon`, `trailingIcon`).
 
-#### Scenario: SearchField composed with SearchBar material3 1.4.0
+#### Scenario: SearchField composed with state-based SearchBar
 
 - **WHEN** поле видимости `showSearchField == true`
-- **THEN** `SearchField` компонуется через `SearchBar` из material3 1.4.0 (сигнатура `SearchBar.kt:534`)
-- **AND** передаётся `windowInsets = WindowInsets(0, 0, 0, 0)`
-- **AND** передаётся `expanded = false`
-- **AND** `content` — пустая лямбда `{ }`
+- **THEN** `SearchField` компонуется через `SearchBar(state, inputField, ...)` с `rememberSearchBarState()`
+- **AND** внутри `inputField` используется `SearchBarDefaults.InputField(textFieldState, searchBarState, ...)` с `rememberTextFieldState()`
+- **AND** развёрнутый экран результатов (`ExpandedDockedSearchBar`/`ExpandedFullScreenSearchBar`) не композируется
 
 #### Scenario: No overlay wrapper around SearchBar
 
@@ -118,4 +117,4 @@
 
 - **WHEN** `SearchField` компонуется в `MainScreen`
 - **THEN** `Modifier.fillMaxWidth().padding(horizontal = dimensionResource(R.dimen.spacing_regular))` применяется
-- **AND** вертикальный padding отсутствует (top inset контролируется через `windowInsets`)
+- **AND** вертикальный padding отсутствует (top status-bar inset не добавляется самим `SearchBar`)
