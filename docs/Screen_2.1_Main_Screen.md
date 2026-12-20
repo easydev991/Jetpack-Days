@@ -56,14 +56,14 @@ Main Screen является основным экраном приложени�
 - [x] Диалог подтверждения удаления записи
 - [x] Выделение выбранного элемента списка
 - [x] Проверка линтеров (ktlint) — ✅ пройдено
-- [x] UI-тесты для MainScreen (`MainScreenSearchVisibilityUiTest` — 12 тестов: 7 visibility Show/Hide SearchBar + 5 collapse через NestedScrollConnection)
+- [x] UI-тесты для MainScreen (`MainScreenSearchVisibilityUiTest` — 13 тестов: 8 visibility Show/Hide SearchBar (включая показ клавиатуры по тапу) + 5 collapse через NestedScrollConnection)
 - [ ] Проверка detekt (статический анализ) — опционально
 
 ### UI требования
 
 - [x] Список записей в LazyColumn
 - [x] Карточка записи с количеством дней и цветовой меткой
-- [x] SearchField (SearchBar из material3) для поиска записей — отображается при 5+ записях или активном поиске с анимацией expandVertically/shrinkVertically + fadeIn/fadeOut (tween 200ms). Живёт в `ScreenBody` как `CollapsibleSearchField` через `NestedScrollConnection` + `Modifier.layout`, **не в topbar**; сворачивается по высоте при скролле вверх (от `expandedHeight` до `0dp`), разворачивается при скролле вниз
+- [x] SearchField (`SearchBarDefaults.InputField` в `Surface`, без обёртки `SearchBar` — она гасит клавиатуру в свёрнутом состоянии) для поиска записей — отображается при 5+ записях или активном поиске с анимацией expandVertically/shrinkVertically + fadeIn/fadeOut (tween 200ms). Живёт в `ScreenBody` как `CollapsibleSearchField` через `NestedScrollConnection` + `Modifier.layout`, **не в topbar**; сворачивается по высоте при скролле вверх (от `expandedHeight` до `0dp`), разворачивается при скролле вниз
 - [x] Кнопка сортировки (старые/новые первыми, `SortMenu`) — отображается при наличии 2+ записей
 - [x] Кнопка фильтра по цветовой метке в шапке + `ColorTagFilterDialog` (применить/сбросить)
 - [x] Кнопка добавления новой записи — FAB (+)
@@ -190,7 +190,7 @@ Main Screen является основным экраном приложени�
 
 - Совместимость с iOS, производительность (LazyColumn), реактивность (Flow), тестирование компонентов
 - ✅ Зависимости: Этап 7 (Модель данных), Этап 6 (Форматирование)
-- ✅ Поиск: SearchField (SearchBar), отображается при 5+ записях с анимацией или активном поиске
+- ✅ Поиск: SearchField (`SearchBarDefaults.InputField` в `Surface`), отображается при 5+ записях с анимацией или активном поиске
 - ✅ Сортировка: SortOrder enum (ASCENDING/DESCENDING), сохраняется в DataStore
 - ✅ Фильтр по цвету: ColorTagFilterDialog, кнопка в шапке рядом с SortMenu
 - ✅ Factory методы: companion object в CreateEditScreenViewModel и DetailScreenViewModel

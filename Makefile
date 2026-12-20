@@ -90,6 +90,23 @@ ANDROID_TEST_FILTER_FLAGS = $(if $(ANDROID_TEST_FILTER),-Pandroid.testInstrument
 memory-check: ANDROID_TEST_FILTER = com.dayscounter.ui.screens.root.MemoryLeakRegressionTest
 memory-check: android-test
 
+## seed-demo-db: Заполнить БД debug-приложения на устройстве/эмуляторе демо-записями (12 шт., достаточно для показа поля поиска) для ручных тестов. Использование: make seed-demo-db [FLAVOR=github]. Требует пустую БД и установленное приложение; очистка — экран «Ещё» → «Очистить данные»
+seed-demo-db: _ensure_secrets _require_device
+	@adb shell pm path com.dayscounter >/dev/null 2>&1 || { printf "$(RED)Приложение не установлено — сначала make install$(RESET)\n"; exit 1; }
+	@./gradlew assemble$(FLAVOR_TITLE)DebugAndroidTest --console=plain
+	adb install -r app/build/outputs/apk/androidTest/$(FLAVOR)/debug/app-$(FLAVOR)-debug-androidTest.apk
+	# Ручной am instrument, НЕ connected-задача Gradle: она делает uninstall
+	# APK после прогона и стёрла бы данные; uninstall тестового APK ниже
+	# снимает только androidTest-пакет, данные приложения остаются.
+	# Успех распознаём по '^OK': am instrument всегда exit 0, даже при FAILURES.
+	@OUT=$$(adb shell am instrument -w -e class com.dayscounter.tools.DemoDataSeederTest \
+		-e seedDemo true com.dayscounter.test/androidx.test.runner.AndroidJUnitRunner); \
+	printf "%s\n" "$$OUT"; \
+	echo "$$OUT" | grep -q "^OK" || { printf "$(RED)Заполнение не выполнено — см. ошибку выше (например, БД не пуста: очистите на экране «Ещё»)$(RESET)\n"; \
+		adb uninstall com.dayscounter.test >/dev/null 2>&1 || true; exit 1; }
+	@adb uninstall com.dayscounter.test >/dev/null 2>&1 || true
+	@printf "$(GREEN)Демо-записи добавлены. Очистка — экран «Ещё» → «Очистить данные»$(RESET)\n"
+
 ## test-all: Запуск всех тестов (unit + интеграционные)
 test-all: _ensure_secrets
 	@echo ""
@@ -585,4 +602,4 @@ rustore-commit:
 ## all: Полная проверка (сборка + тесты + линтер) и установка APK на устройство
 all: check install
 
-.PHONY: build clean test scripts-test guard_domain lint lint-android format check install all android-test memory-check test-all android-test-report screenshots screenshots-ru screenshots-en update_readme update_readme_versions _build_screenshots_apk _cleanup_screenshots_apk _ensure_fastlane _ensure_secrets _ensure_animations_off _require_device setup setup_fastlane setup_ssh setup_git_hooks update_fastlane fastlane help rustore rustore-draft rustore-commit whats-new apk _load_secrets _check_rbenv _check_ruby _check_ruby_version_file _check_bundler _check_gemfile _install_gemfile_deps _check_markdownlint emulator-fast
+.PHONY: build clean test scripts-test guard_domain lint lint-android format check install all android-test memory-check test-all android-test-report screenshots screenshots-ru screenshots-en update_readme update_readme_versions _build_screenshots_apk _cleanup_screenshots_apk _ensure_fastlane _ensure_secrets _ensure_animations_off _require_device setup setup_fastlane setup_ssh setup_git_hooks update_fastlane fastlane help rustore rustore-draft rustore-commit whats-new apk _load_secrets _check_rbenv _check_ruby _check_ruby_version_file _check_bundler _check_gemfile _install_gemfile_deps _check_markdownlint emulator-fast seed-demo-db

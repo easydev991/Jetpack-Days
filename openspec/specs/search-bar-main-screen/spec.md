@@ -66,7 +66,7 @@
 
 ### Requirement: Search Bar Material 3 Component
 
-`SearchField` **MUST** быть реализован через state-based `SearchBar` из material3 (не `DockedSearchBar`, не `OutlinedTextField`, не собственная реализация). Используется сигнатура `SearchBar(state, inputField, ...)` с `rememberSearchBarState()` (initial `Collapsed`). Внутри `inputField` — `SearchBarDefaults.InputField(textFieldState, searchBarState, onSearch = { }, ...)` с `rememberTextFieldState()`. Устаревшая сигнатура `SearchBar(inputField, expanded, onExpandedChange, ...)` с `expanded = false` и пустым `content {}` **SHALL NOT** использоваться — в material3 она deprecated. Развёрнутый экран результатов **SHALL NOT** композироваться: режим разворота не используется, показ/скрытие поля управляется `AnimatedVisibility` в `ScreenBody`.
+`SearchField` **MUST** быть реализован через state-based `SearchBarDefaults.InputField` из material3 (не `DockedSearchBar`, не `OutlinedTextField`, не собственная реализация): `SearchBarDefaults.InputField(textFieldState, searchBarState, onSearch = { }, ...)` с `rememberTextFieldState()` и `rememberSearchBarState()` (initial `Collapsed`). Обёртка `SearchBar(state, inputField, ...)` **SHALL NOT** использоваться: в свёрнутом состоянии она отключает программную клавиатуру (ждёт перехода в развёрнутый экран), форму и фон даёт `Surface`. Устаревшая сигнатура `SearchBar(inputField, expanded, onExpandedChange, ...)` с `expanded = false` и пустым `content {}` **SHALL NOT** использоваться — в material3 она deprecated. Развёрнутый экран результатов **SHALL NOT** композироваться: режим разворота не используется, показ/скрытие поля управляется `AnimatedVisibility` в `ScreenBody`.
 
 Текст запроса **MUST** жить в ViewModel как `String`: `TextFieldState` синхронизируется с ним в обе стороны — ввод пользователя → ViewModel через `snapshotFlow { textFieldState.text }`, внешний сброс (очистка) → поле через `LaunchedEffect` с guard от цикла синхронизации. Параметр `windowInsets` у нового API отсутствует: дефолтный top status-bar inset не добавляется (поведение эквивалентно прежнему `WindowInsets(0, 0, 0, 0)`).
 
@@ -77,8 +77,9 @@
 #### Scenario: SearchField composed with state-based SearchBar
 
 - **WHEN** поле видимости `showSearchField == true`
-- **THEN** `SearchField` компонуется через `SearchBar(state, inputField, ...)` с `rememberSearchBarState()`
-- **AND** внутри `inputField` используется `SearchBarDefaults.InputField(textFieldState, searchBarState, ...)` с `rememberTextFieldState()`
+- **THEN** `SearchField` компонуется через `SearchBarDefaults.InputField(textFieldState, searchBarState, ...)` с `rememberSearchBarState()` без обёртки `SearchBar`
+- **AND** используется `rememberTextFieldState()`
+- **AND** тап по полю передаёт фокус и показывает программную клавиатуру
 - **AND** развёрнутый экран результатов (`ExpandedDockedSearchBar`/`ExpandedFullScreenSearchBar`) не композируется
 
 #### Scenario: No overlay wrapper around SearchBar

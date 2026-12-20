@@ -3,6 +3,8 @@ package com.dayscounter.ui.screens.events
 import android.content.pm.ActivityInfo
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -12,6 +14,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.dayscounter.MainActivity
@@ -89,6 +93,23 @@ class MainScreenSearchVisibilityUiTest {
         composeTestRule
             .onNodeWithContentDescription(searchDescription)
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun given_five_items_when_tap_search_field_then_keyboard_shown() {
+        runBlocking { insertItems(5) }
+        composeTestRule.waitForIdle()
+
+        // Реальный тап (не performClick): фокус и IME разворачиваются через pointer-input поля.
+        composeTestRule
+            .onNode(hasSetTextAction())
+            .performTouchInput { click() }
+
+        composeTestRule.waitUntil(timeoutMillis = 5000) {
+            ViewCompat
+                .getRootWindowInsets(composeTestRule.activity.window.decorView)
+                ?.isVisible(WindowInsetsCompat.Type.ime()) == true
+        }
     }
 
     @Test

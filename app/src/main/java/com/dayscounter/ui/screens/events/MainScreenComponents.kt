@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -20,8 +21,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SearchBar
 import androidx.compose.material3.SearchBarDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.runtime.Composable
@@ -247,11 +248,10 @@ internal fun ErrorContent(
 /**
  * Поле поиска для фильтрации списка записей.
  *
- * Использует state-based сигнатуру `SearchBar(state, inputField)` + `SearchBarDefaults.InputField`
- * с `TextFieldState`/`SearchBarState` (новый API material3). Режим разворота намеренно не
- * используется: показ/скрытие поля управляется отдельным `AnimatedVisibility` в [ScreenBody],
- * развёрнутый экран результатов не композируется, поэтому `animateToExpanded` на фокусе ничего
- * не рисует. `trailingIcon` (крестик очистки) отрисовывается через слот
+ * Использует `SearchBarDefaults.InputField` с `TextFieldState`/`SearchBarState` (новый API
+ * material3) без обёртки `SearchBar`: показ/скрытие поля управляется отдельным
+ * `AnimatedVisibility` в [ScreenBody], развёрнутый экран результатов не композируется.
+ * `trailingIcon` (крестик очистки) отрисовывается через слот
  * `SearchBarDefaults.InputField.trailingIcon`.
  *
  * Состояние текста живёт в ViewModel как `String`: [textFieldState] синхронизируется с ним
@@ -279,32 +279,36 @@ internal fun SearchField(
         }
     }
 
-    SearchBar(
-        state = searchBarState,
-        inputField = {
-            SearchBarDefaults.InputField(
-                textFieldState = textFieldState,
-                searchBarState = searchBarState,
-                onSearch = { },
-                placeholder = { Text(stringResource(R.string.search)) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Filled.Search,
-                        contentDescription = stringResource(R.string.search)
-                    )
-                },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { onSearchQueryChange("") }) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = stringResource(R.string.close)
-                            )
-                        }
+    // Обёртка SearchBar не используется: в state-based API она гасит клавиатуру (ждётся переход
+    // в развёрнутый экран результатов, которого здесь нет). Поле рисуется само, Surface даёт
+    // форму и фон как у SearchBar.
+    Surface(
+        shape = SearchBarDefaults.inputFieldShape,
+        color = SearchBarDefaults.colors().containerColor,
+        modifier = modifier
+    ) {
+        SearchBarDefaults.InputField(
+            textFieldState = textFieldState,
+            searchBarState = searchBarState,
+            onSearch = { },
+            placeholder = { Text(stringResource(R.string.search)) },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Filled.Search,
+                    contentDescription = stringResource(R.string.search)
+                )
+            },
+            trailingIcon = {
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { onSearchQueryChange("") }) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.close)
+                        )
                     }
                 }
-            )
-        },
-        modifier = modifier
-    )
+            },
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
 }
