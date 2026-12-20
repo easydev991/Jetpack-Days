@@ -7,8 +7,8 @@ RED=\033[1;31m
 BOLD=\033[1m
 RESET=\033[0m
 
-# Версия Ruby в проекте
-RUBY_VERSION=3.2.2
+# Версия Ruby в проекте — из .ruby-version (эталон Jetpack-MyWorkouts)
+RUBY_VERSION := $(shell cat .ruby-version)
 
 # Канал дистрибуции: rustore или github (по умолчанию)
 FLAVOR ?= github
