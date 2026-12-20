@@ -1,5 +1,22 @@
 # Spec Delta
 
+## ADDED Requirements
+
+### Requirement: Keyboard Expands Field And Clears Focus
+
+При появлении программной клавиатуры частично свёрнутое поле **MUST** полностью разворачиваться: collapse сбрасывается в 0. При скрытии клавиатуры фокус поля поиска **MUST** сниматься.
+
+#### Scenario: Tap on partially collapsed field with visible keyboard expands it
+
+- **WHEN** поле частично свёрнуто скроллом **AND** пользователь тапает по полю **AND** клавиатура становится видимой
+- **THEN** `searchBarCollapsePx` сброшен в 0
+- **AND** `CollapsibleSearchField` полностью развёрнут
+
+#### Scenario: Keyboard dismissal clears field focus
+
+- **WHEN** поле поиска в фокусе **AND** клавиатура скрыта (жестом «назад» или программно)
+- **THEN** фокус с поля снят
+
 ## RENAMED Requirements
 
 - FROM: `### Requirement: Scroll Does Not Collapse When Search Query Active`

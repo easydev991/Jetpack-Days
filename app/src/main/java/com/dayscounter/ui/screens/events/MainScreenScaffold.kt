@@ -3,6 +3,7 @@ package com.dayscounter.ui.screens.events
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.LazyListState
@@ -12,6 +13,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -24,6 +26,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import com.dayscounter.R
 import com.dayscounter.analytics.AnalyticsEvent
@@ -47,8 +50,11 @@ internal data class MainScreenScaffoldState(
 
 /**
  * Nested-scroll connection, растящий collapse поисковой строки при свайпе вверх
- * и возвращающий его при свайпе вниз. Пока активен поиск (`searchQuery` не пуст),
- * возвращает [Offset.Zero] — поле не должно уезжать во время набора текста.
+ * и возвращающий его при свайпе вниз. Пока активен поиск (`searchQuery` не пуст)
+ * или видима клавиатура ([imeVisible]), возвращает [Offset.Zero] — поле не должно
+ * уезжать во время набора текста. Guard морозит collapse в обе стороны; при IME
+ * это не мешает: collapse сбрасывается в 0 при появлении клавиатуры
+ * (см. [MainScreenScaffold]), поэтому поле всегда развёрнуто.
  *
  * [searchFieldHeightPx] нужен для клампа: collapse не превышает реальную высоту поля.
  */
@@ -56,15 +62,16 @@ internal data class MainScreenScaffoldState(
 private fun rememberSearchBarCollapseConnection(
     collapseState: MutableFloatState,
     searchFieldHeightPx: Int,
-    searchQuery: String
+    searchQuery: String,
+    imeVisible: Boolean
 ): NestedScrollConnection =
-    remember(searchFieldHeightPx, searchQuery) {
+    remember(searchFieldHeightPx, searchQuery, imeVisible) {
         object : NestedScrollConnection {
             override fun onPreScroll(
                 available: Offset,
                 @Suppress("UNUSED_PARAMETER") source: NestedScrollSource
             ): Offset {
-                if (searchQuery.isNotEmpty()) return Offset.Zero
+                if (searchQuery.isNotEmpty() || imeVisible) return Offset.Zero
                 // swipe up → available.y<0; вычитаем, чтобы растить collapse.
                 val newOffset =
                     (collapseState.floatValue - available.y)
@@ -87,11 +94,26 @@ internal fun MainScreenScaffold(
 ) {
     var searchFieldHeightPx by remember { mutableIntStateOf(0) }
     val searchBarCollapsePx = rememberSaveable { mutableFloatStateOf(0f) }
+    val imeVisible = WindowInsets.isImeVisible
+    // Решение владельца от 20.12.2026 (ревью круг 2): при появлении IME поле
+    // авто-разворачивается (сброс collapse — снап маскируется анимацией клавиатуры),
+    // при скрытии IME фокус снимается — иначе курсор мигает в поле без набора.
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(imeVisible) {
+        if (imeVisible) {
+            searchBarCollapsePx.floatValue = 0f
+        } else {
+            // clearFocus снимает фокус во всём окне, а не только у поиска: ок, пока
+            // поле — единственный текстовый ввод на экране (диалоги — отдельные окна).
+            focusManager.clearFocus()
+        }
+    }
     val nestedScrollConnection =
         rememberSearchBarCollapseConnection(
             collapseState = searchBarCollapsePx,
             searchFieldHeightPx = searchFieldHeightPx,
-            searchQuery = state.searchQuery
+            searchQuery = state.searchQuery,
+            imeVisible = imeVisible
         )
     Scaffold(
         modifier = modifier.fillMaxSize().nestedScroll(nestedScrollConnection),

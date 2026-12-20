@@ -1,8 +1,11 @@
 package com.dayscounter.ui.screens.events
 
 import android.content.pm.ActivityInfo
+import android.os.SystemClock
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -15,6 +18,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -100,16 +104,7 @@ class MainScreenSearchVisibilityUiTest {
         runBlocking { insertItems(5) }
         composeTestRule.waitForIdle()
 
-        // Реальный тап (не performClick): фокус и IME разворачиваются через pointer-input поля.
-        composeTestRule
-            .onNode(hasSetTextAction())
-            .performTouchInput { click() }
-
-        composeTestRule.waitUntil(timeoutMillis = 5000) {
-            ViewCompat
-                .getRootWindowInsets(composeTestRule.activity.window.decorView)
-                ?.isVisible(WindowInsetsCompat.Type.ime()) == true
-        }
+        tapSearchFieldAndWaitIme()
     }
 
     @Test
@@ -297,6 +292,146 @@ class MainScreenSearchVisibilityUiTest {
     }
 
     @Test
+    fun when_keyboard_visible_and_query_empty_then_scroll_does_not_collapse_search_field() {
+        runBlocking { insertItems(30) }
+        composeTestRule.waitForIdle()
+
+        tapSearchFieldAndWaitIme()
+
+        val expandedHeight = collapsibleSearchFieldHeight()
+
+        // Регрессия: при видимой клавиатуре swipe не должен сворачивать поле
+        // даже с пустым запросом.
+        swipeVertically(upward = true)
+        composeTestRule.waitForIdle()
+
+        val afterScrollHeight = collapsibleSearchFieldHeight()
+        assertTrue(
+            "CollapsibleSearchField should stay expanded while IME visible. Expanded: $expandedHeight, after: $afterScrollHeight",
+            afterScrollHeight >= expandedHeight * 0.9f
+        )
+    }
+
+    @Test
+    fun when_keyboard_visible_and_query_non_empty_then_scroll_does_not_collapse_search_field() {
+        runBlocking { insertItems(30) }
+        composeTestRule.waitForIdle()
+
+        tapSearchFieldAndWaitIme()
+
+        val expandedHeight = collapsibleSearchFieldHeight()
+
+        // Pin: guard по непустому запросу уже блокирует сворачивание
+        // даже при открытой клавиатуре.
+        composeTestRule
+            .onNodeWithContentDescription(searchDescription)
+            .performTextInput("Item")
+        composeTestRule.waitForIdle()
+
+        swipeVertically(upward = true)
+        composeTestRule.waitForIdle()
+
+        val afterScrollHeight = collapsibleSearchFieldHeight()
+        assertTrue(
+            "CollapsibleSearchField should not collapse with query typed. Expanded: $expandedHeight, after: $afterScrollHeight",
+            afterScrollHeight >= expandedHeight * 0.9f
+        )
+    }
+
+    @Test
+    fun when_keyboard_hidden_then_scroll_collapses_search_field() {
+        runBlocking { insertItems(30) }
+        composeTestRule.waitForIdle()
+
+        val expandedHeight = collapsibleSearchFieldHeight()
+
+        tapSearchFieldAndWaitIme()
+
+        hideImeAndWaitHidden()
+        composeTestRule.waitForIdle()
+
+        // Pin: после скрытия клавиатуры сворачивание снова работает.
+        swipeVertically(upward = true)
+        composeTestRule.waitForIdle()
+
+        val collapsedHeight = collapsibleSearchFieldHeight()
+        assertTrue(
+            "CollapsibleSearchField should collapse after keyboard is hidden. Expanded: $expandedHeight, collapsed: $collapsedHeight",
+            collapsedHeight < expandedHeight
+        )
+    }
+
+    @Test
+    fun when_keyboard_shown_on_partially_collapsed_field_then_field_expands() {
+        runBlocking { insertItems(30) }
+        composeTestRule.waitForIdle()
+
+        val expandedHeight = collapsibleSearchFieldHeight()
+
+        // Короткий свайп: поле остаётся ЧАСТИЧНО видимым (длинный свайп сворачивает
+        // его полностью, в 0px, и таповать будет не по чему).
+        swipeVertically(upward = true, fraction = 0.04f)
+        composeTestRule.waitForIdle()
+        val collapsedHeight = collapsibleSearchFieldHeight()
+        assertTrue(
+            "Precondition: field should be partially collapsed. Expanded: $expandedHeight, collapsed: $collapsedHeight",
+            collapsedHeight in 1f..<expandedHeight
+        )
+
+        // Тап по ВИДИМОЙ части поля: у testTag-Box высота равна видимой части
+        // (collapse реализован сдвигом вверх + clipToBounds), тап в центр этой
+        // ноды гарантированно попадает в поле. Поле поднимает клавиатуру и
+        // авто-разворачивается (решение владельца от 20.12.2026) — «застревания»
+        // частичного collapse нет.
+        composeTestRule
+            .onNodeWithTag("collapsibleSearchField")
+            .performTouchInput { click() }
+        waitImeVisible()
+        composeTestRule.waitForIdle()
+
+        val afterTapHeight = collapsibleSearchFieldHeight()
+        assertTrue(
+            "CollapsibleSearchField should expand when keyboard is shown. Expanded: $expandedHeight, after tap: $afterTapHeight",
+            afterTapHeight >= expandedHeight * 0.9f
+        )
+    }
+
+    @Test
+    fun when_keyboard_hidden_then_search_field_loses_focus() {
+        runBlocking { insertItems(30) }
+        composeTestRule.waitForIdle()
+
+        // Activity пересоздаётся между тестами, но IME-хвост предыдущего теста
+        // ещё догоняет: тап посреди анимации скрытия отменяет show, и insets
+        // остаются устаревшими. Гасим IME и ждём стабильно скрытого состояния.
+        hideImeAndWaitHidden()
+        // Длиннее IME-анимации (~300мс, от шкал аниматора не зависит).
+        SystemClock.sleep(1000)
+        composeTestRule.waitForIdle()
+
+        tapSearchFieldAndWaitIme()
+
+        hideImeAndWaitHidden()
+        composeTestRule.waitForIdle()
+
+        // Фокус снимается из LaunchedEffect(imeVisible) — он асинхронен к
+        // ViewCompat-insets: в полном прогоне класса insets-событие иногда
+        // диспатчится раньше, поэтому ждём снятие фокуса явно.
+        composeTestRule.waitUntil(timeoutMillis = 5000) {
+            composeTestRule
+                .onAllNodes(hasSetTextAction())
+                .fetchSemanticsNodes()
+                .all { !it.config.getOrElse(SemanticsProperties.Focused) { false } }
+        }
+
+        // Решение владельца от 20.12.2026: при скрытии IME фокус снимается —
+        // курсор не мигает в поле без возможности набора.
+        composeTestRule
+            .onNode(hasSetTextAction())
+            .assertIsNotFocused()
+    }
+
+    @Test
     fun when_items_below_threshold_then_scroll_does_not_affect_search_field() {
         runBlocking { insertItems(4) }
         composeTestRule.waitForIdle()
@@ -313,6 +448,42 @@ class MainScreenSearchVisibilityUiTest {
         composeTestRule
             .onNodeWithContentDescription(searchDescription)
             .assertDoesNotExist()
+    }
+
+    /** Реальный тап по полю поиска (не performClick): фокус и IME разворачиваются через pointer-input поля, затем ожидание видимой клавиатуры. */
+    private fun tapSearchFieldAndWaitIme() {
+        composeTestRule
+            .onNode(hasSetTextAction())
+            .performTouchInput { click() }
+        waitImeVisible()
+    }
+
+    /** Программное скрытие IME (Espresso/UiDevice недоступны в androidTest-класспате) с ожиданием фактически скрытого состояния. */
+    private fun hideImeAndWaitHidden() {
+        composeTestRule.activityRule.scenario.onActivity { activity ->
+            WindowCompat
+                .getInsetsController(activity.window, activity.window.decorView)
+                .hide(WindowInsetsCompat.Type.ime())
+        }
+        waitImeHidden()
+    }
+
+    /** Ожидание видимой клавиатуры по ViewCompat-insets (единая точка таймаута). */
+    private fun waitImeVisible() {
+        composeTestRule.waitUntil(timeoutMillis = 5000) {
+            ViewCompat
+                .getRootWindowInsets(composeTestRule.activity.window.decorView)
+                ?.isVisible(WindowInsetsCompat.Type.ime()) == true
+        }
+    }
+
+    /** Ожидание скрытой клавиатуры по ViewCompat-insets (единая точка таймаута). */
+    private fun waitImeHidden() {
+        composeTestRule.waitUntil(timeoutMillis = 5000) {
+            ViewCompat
+                .getRootWindowInsets(composeTestRule.activity.window.decorView)
+                ?.isVisible(WindowInsetsCompat.Type.ime()) != true
+        }
     }
 
     private fun collapsibleSearchFieldHeight(): Float =

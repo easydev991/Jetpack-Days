@@ -56,14 +56,14 @@ Main Screen является основным экраном приложени�
 - [x] Диалог подтверждения удаления записи
 - [x] Выделение выбранного элемента списка
 - [x] Проверка линтеров (ktlint) — ✅ пройдено
-- [x] UI-тесты для MainScreen (`MainScreenSearchVisibilityUiTest` — 13 тестов: 8 visibility Show/Hide SearchBar (включая показ клавиатуры по тапу) + 5 collapse через NestedScrollConnection)
+- [x] UI-тесты для MainScreen (`MainScreenSearchVisibilityUiTest` — 18 тестов: 8 visibility Show/Hide SearchBar (включая показ клавиатуры по тапу) + 10 collapse через NestedScrollConnection (включая блокировку при видимой клавиатуре, авто-разворот при её появлении и снятие фокуса при скрытии))
 - [ ] Проверка detekt (статический анализ) — опционально
 
 ### UI требования
 
 - [x] Список записей в LazyColumn
 - [x] Карточка записи с количеством дней и цветовой меткой
-- [x] SearchField (`SearchBarDefaults.InputField` в `Surface`, без обёртки `SearchBar` — она гасит клавиатуру в свёрнутом состоянии) для поиска записей — отображается при 5+ записях или активном поиске с анимацией expandVertically/shrinkVertically + fadeIn/fadeOut (tween 200ms). Живёт в `ScreenBody` как `CollapsibleSearchField` через `NestedScrollConnection` + `Modifier.layout`, **не в topbar**; сворачивается по высоте при скролле вверх (от `expandedHeight` до `0dp`), разворачивается при скролле вниз
+- [x] SearchField (`SearchBarDefaults.InputField` в `Surface`, без обёртки `SearchBar` — она гасит клавиатуру в свёрнутом состоянии) для поиска записей — отображается при 5+ записях или активном поиске с анимацией expandVertically/shrinkVertically + fadeIn/fadeOut (tween 200ms). Живёт в `ScreenBody` как `CollapsibleSearchField` через `NestedScrollConnection` + `Modifier.layout`, **не в topbar**; сворачивается по высоте при скролле вверх (от `expandedHeight` до `0dp`), разворачивается при скролле вниз; сворачивание блокируется при непустом поисковом запросе или видимой клавиатуре (IME); при появлении клавиатуры частично свёрнутое поле автоматически разворачивается (collapse сбрасывается в 0), при скрытии клавиатуры фокус с поля снимается
 - [x] Кнопка сортировки (старые/новые первыми, `SortMenu`) — отображается при наличии 2+ записей
 - [x] Кнопка фильтра по цветовой метке в шапке + `ColorTagFilterDialog` (применить/сбросить)
 - [x] Кнопка добавления новой записи — FAB (+)
@@ -294,3 +294,4 @@ Main Screen является основным экраном приложени�
 - 2026-08-12: UI-тесты видимости SearchBar — `MainScreenSearchVisibilityUiTest` (5 тестов: Show/Hide при 4-5 элементах, анимация, удержание при активном вводе)
 - 2026-08-16: Возврат с MediumTopAppBar на TopAppBar (small) + CollapsibleSearchField в ScreenBody через NestedScrollConnection + Modifier.layout. 5 новых UI-тестов (12/12 зелёных). Заголовок Events теперь всегда в одной строке с SortMenu и кнопкой фильтра по цвету
 - 2026-09-16: Актуализация — добавлена фильтрация по цветовой метке (ColorTagFilterDialog), удалены устаревшие упоминания SwipeToDismissBox (удален из реализации)
+- 2026-12-20: Сворачивание поискового поля блокируется при видимой клавиатуре (`WindowInsets.isImeVisible`); при появлении клавиатуры поле авто-разворачивается, при скрытии фокус снимается (`LaunchedEffect(imeVisible)`); +5 UI-тестов collapse (18 всего)
