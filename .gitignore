@@ -140,6 +140,9 @@ proguard/
 # Скриншоты сохраняем в гите
 !fastlane/metadata/android/**/*.png
 
+# Исходники playstore-иконок сохраняем в гите
+!app/src/main/*playstore*.png
+
 # Android Studio backup
 *.bak
 
