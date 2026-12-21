@@ -65,6 +65,8 @@ app/google-services.json
 
 # Журналы прогонов воркфлоу
 .opencode/workflows/runs/
+.zcode/workflow-runs/
+.zcode/workflow-drafts/
 
 # Release builds (AAB files)
 *.aab
