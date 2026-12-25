@@ -32,6 +32,22 @@ FAKE_GRADLEW_BODY = """\
 #!/usr/bin/env bash
 mkdir -p app/build/outputs/bundle/rustoreRelease
 printf 'fake-aab' > app/build/outputs/bundle/rustoreRelease/app-rustore-release.aab
+mkdir -p app/build/outputs/apk/rustore/release
+printf 'fake-apk' > app/build/outputs/apk/rustore/release/app-rustore-release.apk
+exit 0
+"""
+
+FAKE_ADB_BODY = """\
+#!/usr/bin/env bash
+echo "$@" >> "{adb_log}"
+# FAKE_ADB_NO_PID=1 — pidof печатает пусто: симуляция «процесс не жив» для
+# теста провальной ветки гейта. Гейт вызывает adb с -e, поэтому pidof — $3.
+if [ "$3" = "pidof" ] && [ -z "$FAKE_ADB_NO_PID" ]; then echo "12345"; fi
+# FAKE_ADB_CRASH=1 — logcat -b crash печатает строку краша с пакетом (совпадает
+# с дефолтом SMOKE_PACKAGE в Makefile): симуляция живого процесса с крашем.
+if [ "$2" = "logcat" ] && [ -n "$FAKE_ADB_CRASH" ]; then
+  echo "com.dayscounter: FATAL EXCEPTION: main"
+fi
 exit 0
 """
 
@@ -45,6 +61,12 @@ class _MakefileTestBase(unittest.TestCase):
 
     setUp заполняет self.tmp (изолированная FS), self.publish_log (для лога
     publish-скрипта). Подклассы могут дополнительно инициализировать git и т.п.
+
+    Про SKIP_SMOKE: без него смоук-гейт (после этапа 2) реально ставит
+    fake-APK через живой adb и падает — на установке невалидного файла, а без
+    эмулятора ещё раньше, на _require_emulator. Поэтому тесты не про смоук
+    ставят SKIP_SMOKE="1" (урок MW 7110a03d); тесты гейта, наоборот, сбрасывают
+    SKIP_SMOKE="" в overrides.
     """
 
     def setUp(self):
@@ -78,6 +100,15 @@ class _MakefileTestBase(unittest.TestCase):
         app.mkdir()
         (app / "google-services.json").write_text("{}")
         self.publish_log = self.tmp / "publish_args.log"
+        # Fake adb для тестов смоук-гейта: путь шиммы НЕ добавляется в PATH
+        # по умолчанию — тесты гейта делают это сами через env_overrides.
+        self.adb_log = self.tmp / "adb_args.log"
+        self.adb_log.touch()
+        bin_dir = self.tmp / "bin"
+        bin_dir.mkdir()
+        adb = bin_dir / "adb"
+        adb.write_text(FAKE_ADB_BODY.format(adb_log=self.adb_log))
+        adb.chmod(0o755)
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -91,6 +122,7 @@ class MakefileRustoreTargetTest(_MakefileTestBase):
     def _run_make_rustore(self, env_overrides):
         env = os.environ.copy()
         env["RUSTORE_APP_ID"] = _DUMMY_APP_ID
+        env["SKIP_SMOKE"] = "1"
         env.update(env_overrides)
         return subprocess.run(
             ["make", "rustore", "-C", str(self.tmp)],
@@ -136,6 +168,213 @@ class MakefileRustoreTargetTest(_MakefileTestBase):
         self.assertFalse(
             self.publish_log.exists(),
             "rustore_publish.sh не должен вызываться при SKIP_PUBLISH=1",
+        )
+
+    def test_smoke_gate_runs_before_publish(self):
+        # Гейт должен отработать до публикации. FLAVOR=rustore обязателен:
+        # fake-фикстуры захардкожены под rustore (FAKE_GRADLEW_BODY пишет в
+        # rustore-пути, _rustore_build_aab копирует из bundle/rustoreRelease),
+        # а без FLAVOR дефолт github — гейт упадёт на «Release-APK не найден».
+        result = self._run_make_rustore(
+            {
+                "SKIP_SMOKE": "",  # гейт должен выполниться
+                "FLAVOR": "rustore",
+                "SMOKE_WAIT": "0",  # без 8-секундной паузы в тесте
+                "FAKE_PUBLISH_LOG": str(self.publish_log),
+                "PATH": f"{self.tmp}/bin:{os.environ['PATH']}",
+            }
+        )
+
+        self.assertEqual(
+            result.returncode,
+            0,
+            f"exit={result.returncode}\nstdout={result.stdout!r}\nstderr={result.stderr!r}",
+        )
+        self.assertIn(
+            "Смоук пройден",
+            result.stdout,
+            f"гейт должен напечатать успех, got stdout: {result.stdout!r}",
+        )
+        adb_calls = self.adb_log.read_text()
+        # Не голый "install": это подстрока "uninstall" из pre-clean вызова гейта.
+        self.assertIn(
+            "install app/build/outputs/apk",
+            adb_calls,
+            f"adb install APK должен быть зафиксирован, got adb-лог: {adb_calls!r}",
+        )
+        self.assertTrue(
+            self.publish_log.exists(),
+            "publish-скрипт должен запуститься после гейта",
+        )
+        self.assertIn(
+            "ARGS=",
+            self.publish_log.read_text(),
+            f"publish-лог должен содержать запись о запуске, got: {self.publish_log.read_text()!r}",
+        )
+
+    def test_smoke_gate_smokes_rustore_flavor_without_flavor_override(self):
+        # make rustore без FLAVOR публикует rustore-AAB (bundleRustoreRelease
+        # захардкожен) — гейт должен смоукать тот же rustore flavor, а не
+        # дефолтный github, иначе rustore-специфичные release-регрессии
+        # (RuStore SDK source set, его R8-правила) невидимы гейту.
+        result = self._run_make_rustore(
+            {
+                "SKIP_SMOKE": "",  # гейт должен выполниться
+                "SMOKE_WAIT": "0",
+                "FAKE_PUBLISH_LOG": str(self.publish_log),
+                "PATH": f"{self.tmp}/bin:{os.environ['PATH']}",
+            }
+        )
+
+        self.assertEqual(
+            result.returncode,
+            0,
+            f"exit={result.returncode}\nstdout={result.stdout!r}\nstderr={result.stderr!r}",
+        )
+        self.assertIn(
+            "Смоук пройден",
+            result.stdout,
+            f"гейт должен смоукать rustore-APK (не github), got stdout: {result.stdout!r}",
+        )
+        adb_calls = self.adb_log.read_text()
+        self.assertIn(
+            "install app/build/outputs/apk/rustore/release/app-rustore-release.apk",
+            adb_calls,
+            f"гейт должен установить rustore-APK, got adb-лог: {adb_calls!r}",
+        )
+
+    def test_smoke_gate_fails_when_process_not_alive(self):
+        # Провальная ветка гейта: пустой pidof → СМОУК ПРОВАЛЕН, exit != 0,
+        # публикация не выполняется (иначе крашнувшийся релиз прошёл бы гейт).
+        result = self._run_make_rustore(
+            {
+                "SKIP_SMOKE": "",  # гейт должен выполниться
+                "FLAVOR": "rustore",
+                "SMOKE_WAIT": "0",  # без 8-секундной паузы в тесте
+                "FAKE_ADB_NO_PID": "1",  # pidof печатает пусто — процесс «не жив»
+                "FAKE_PUBLISH_LOG": str(self.publish_log),
+                "PATH": f"{self.tmp}/bin:{os.environ['PATH']}",
+            }
+        )
+
+        self.assertNotEqual(
+            result.returncode,
+            0,
+            f"гейт должен упасть\nstdout={result.stdout!r}\nstderr={result.stderr!r}",
+        )
+        self.assertIn(
+            "СМОУК ПРОВАЛЕН",
+            result.stdout,
+            f"должно быть сообщение о провале смоука, got stdout: {result.stdout!r}",
+        )
+        self.assertFalse(
+            self.publish_log.exists(),
+            "publish-скрипт не должен вызываться после провала смоука",
+        )
+
+    def test_smoke_gate_fails_when_crash_buffer_not_empty(self):
+        # Провальная ветка счётчика крашей: процесс жив (pidof непуст), но в
+        # crash-буфере есть запись пакета → СМОУК ПРОВАЛЕН, exit != 0 (иначе
+        # release с crash-loop'ом, где процесс переживает падение, прошёл бы гейт).
+        result = self._run_make_rustore(
+            {
+                "SKIP_SMOKE": "",  # гейт должен выполниться
+                "FLAVOR": "rustore",
+                "SMOKE_WAIT": "0",  # без 8-секундной паузы в тесте
+                "FAKE_ADB_CRASH": "1",  # crash-буфер содержит краш пакета
+                "FAKE_PUBLISH_LOG": str(self.publish_log),
+                "PATH": f"{self.tmp}/bin:{os.environ['PATH']}",
+            }
+        )
+
+        self.assertNotEqual(
+            result.returncode,
+            0,
+            f"гейт должен упасть\nstdout={result.stdout!r}\nstderr={result.stderr!r}",
+        )
+        self.assertIn(
+            "СМОУК ПРОВАЛЕН",
+            result.stdout,
+            f"должно быть сообщение о провале смоука, got stdout: {result.stdout!r}",
+        )
+        self.assertFalse(
+            self.publish_log.exists(),
+            "publish-скрипт не должен вызываться после провала смоука",
+        )
+
+    def test_skip_smoke_prints_warning(self):
+        result = self._run_make_rustore(
+            {
+                "SKIP_SMOKE": "1",
+                "FAKE_PUBLISH_LOG": str(self.publish_log),
+                "PATH": f"{self.tmp}/bin:{os.environ['PATH']}",
+            }
+        )
+
+        self.assertEqual(
+            result.returncode,
+            0,
+            f"exit={result.returncode}\nstdout={result.stdout!r}\nstderr={result.stderr!r}",
+        )
+        self.assertIn(
+            "release-smoke пропущен",
+            result.stdout,
+            f"должно быть предупреждение о пропуске, got stdout: {result.stdout!r}",
+        )
+        self.assertEqual(
+            self.adb_log.read_text(),
+            "",
+            "adb не должен вызываться при SKIP_SMOKE=1",
+        )
+        self.assertTrue(
+            self.publish_log.exists(),
+            "publish-скрипт должен отработать как раньше",
+        )
+        self.assertIn(
+            "dayscounter21.aab",
+            self.publish_log.read_text(),
+            f"publish должен получить путь к AAB как раньше, got: {self.publish_log.read_text()!r}",
+        )
+
+
+class MakefileApkGateTest(_MakefileTestBase):
+    """make apk: врезка смоук-гейта (maybe_release_smoke) не теряется при правках цели."""
+
+    version_name = "9.9.9-test"
+
+    def test_skip_smoke_prints_warning(self):
+        # FLAVOR=rustore обязателен: fake-gradlew пишет только rustore-APK
+        # (детали — комментарий в test_smoke_gate_runs_before_publish).
+        result = subprocess.run(
+            ["make", "apk", "-C", str(self.tmp)],
+            env={
+                **os.environ,
+                "SKIP_SMOKE": "1",
+                "FLAVOR": "rustore",
+                "PATH": f"{self.tmp}/bin:{os.environ['PATH']}",
+            },
+            capture_output=True,
+            text=True,
+        )
+
+        self.assertEqual(
+            result.returncode,
+            0,
+            f"exit={result.returncode}\nstdout={result.stdout!r}\nstderr={result.stderr!r}",
+        )
+        self.assertIn(
+            "release-smoke пропущен",
+            result.stdout,
+            f"врезка гейта должна печатать предупреждение о пропуске, got stdout: {result.stdout!r}",
+        )
+        self.assertEqual(
+            self.adb_log.read_text(),
+            "",
+            "adb не должен вызываться при SKIP_SMOKE=1",
+        )
+        self.assertTrue(
+            (self.tmp / "dayscounter20.apk").exists(),
+            "APK должен быть создан до гейта как раньше",
         )
 
 
@@ -185,6 +424,7 @@ class MakefileWhatsNewAndDraftTest(_MakefileTestBase):
             env.update(env_overrides)
         env["RUSTORE_APP_ID"] = _DUMMY_APP_ID
         env["FAKE_PUBLISH_LOG"] = str(self.publish_log)
+        env["SKIP_SMOKE"] = "1"
         return subprocess.run(
             ["make", target, "-C", str(self.tmp)],
             env=env,

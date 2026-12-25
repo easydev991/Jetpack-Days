@@ -148,6 +148,14 @@ _require_device:
 		exit 1; \
 	fi
 
+# preflight release-smoke: гейт адресует только эмулятор (adb -e), чтобы
+# uninstall с данными приложения никогда не попадал на физический девайс
+_require_emulator:
+	@if ! adb -e get-state >/dev/null 2>&1; then \
+		printf "$(RED)[FAIL] Нет запущенного эмулятора (или их несколько — adb -e неоднозначен)$(RESET)\n"; \
+		exit 1; \
+	fi
+
 # дрейф масштабов после записи — чиним перед каждым прогоном (эмулятора нет — no-op)
 _ensure_animations_off:
 	@if [ "$$(adb get-serialno 2>/dev/null)" = "unknown" ]; then exit 0; fi; \
@@ -209,7 +217,19 @@ _load_secrets:
 _ensure_secrets:
 	@if [ ! -d .secrets ] || [ ! -f app/google-services.json ]; then $(MAKE) _load_secrets; fi
 
-## apk: Создать подписанный APK для релизной конфигурации (без повышения версии). Использование: make apk FLAVOR=rustore (по умолчанию FLAVOR=github). Файл: $(APP_NAME){VERSION_CODE}.apk
+# Гейт SKIP_SMOKE — общий хвост apk/rustore/rustore-draft: смоук release
+# или пропуск с предупреждением. `|| exit 1` обязателен: под .ONESHELL (GNU make
+# >= 3.82) рецепт исполняется одним shell-вызовом без set -e, и провал строки
+# посередине не остановил бы его до publish (Apple make 3.81 .ONESHELL игнорирует).
+# $(1) — flavor смоука: вызывающая цель указывает публикуемый flavor явно
+# (rustore/rustore-draft публикуют rustore-AAB независимо от FLAVOR).
+define maybe_release_smoke
+	@if [ -z "$(SKIP_SMOKE)" ]; then $(MAKE) release-smoke FLAVOR=$(1) || exit 1; else \
+		printf "$(YELLOW)SKIP_SMOKE=1 — release-smoke пропущен$(RESET)\n"; \
+	fi
+endef
+
+## apk: Создать подписанный APK для релизной конфигурации (без повышения версии, смоук release на эмуляторе). Использование: make apk FLAVOR=rustore (по умолчанию FLAVOR=github). Файл: $(APP_NAME){VERSION_CODE}.apk
 apk: _ensure_secrets
 	@printf "$(YELLOW)Создаю релизный APK ($(FLAVOR))...$(RESET)\n"
 	@./gradlew assemble$(FLAVOR_TITLE)Release --console=plain
@@ -219,6 +239,35 @@ apk: _ensure_secrets
 	cp app/build/outputs/apk/$(FLAVOR)/release/app-$(FLAVOR)-release.apk "$$OUTPUT_FILE"; \
 	printf "$(GREEN)APK создан: $$OUTPUT_FILE$(RESET)\n"; \
 	printf "$(YELLOW)Версия: $$VERSION_NAME (build $$VERSION_CODE)$(RESET)\n"
+	@$(call maybe_release_smoke,$(FLAVOR))
+
+# release-smoke: смоук-гейт release-сборки на эмуляторе — ловит release-only
+# регрессии (R8/proguard-правила, resource shrinking), невидимые debug-тестам.
+## release-smoke: Смоук release-APK на эмуляторе: собрать, установить, запустить, убедиться в отсутствии краша при старте, снести приложение. Использование: make release-smoke FLAVOR=rustore (по умолчанию github). Требует запущенный эмулятор; СТИРАЕТ данные $(SMOKE_PACKAGE) на эмуляторе (демо-данные: make install && make seed-demo-db). Вызывается автоматически из apk/rustore/rustore-draft; SKIP_SMOKE=1 — пропустить
+release-smoke: _ensure_secrets _require_emulator
+	@printf "$(YELLOW)Смоук release-APK ($(FLAVOR)): сборка...$(RESET)\n"
+	@./gradlew assemble$(FLAVOR_TITLE)Release --console=plain
+	@OUTPUT_FILE="app/build/outputs/apk/$(FLAVOR)/release/app-$(FLAVOR)-release.apk"; \
+	[ -f "$$OUTPUT_FILE" ] || { printf "$(RED)Release-APK не найден: $$OUTPUT_FILE$(RESET)\n"; exit 1; }; \
+	printf "$(YELLOW)Устанавливаю $$OUTPUT_FILE на эмулятор...$(RESET)\n"; \
+	adb -e uninstall $(SMOKE_PACKAGE) >/dev/null 2>&1; \
+	adb -e install "$$OUTPUT_FILE" >/dev/null || { printf "$(RED)Установка $$OUTPUT_FILE не удалась$(RESET)\n"; exit 1; }; \
+	adb -e logcat -c; \
+	printf "$(YELLOW)Запускаю и жду $(SMOKE_WAIT) с...$(RESET)\n"; \
+	adb -e shell am start -n $(SMOKE_PACKAGE)/.MainActivity; \
+	sleep $(SMOKE_WAIT); \
+	PID=$$(adb -e shell pidof $(SMOKE_PACKAGE) | tr -d '\r'); \
+	CRASHES=$$(adb -e logcat -d -b crash 2>/dev/null | grep -c "$(SMOKE_PACKAGE)" || true); \
+	if [ -z "$$PID" ] || [ "$$CRASHES" != "0" ]; then \
+		printf "$(RED)СМОУК ПРОВАЛЕН ($(FLAVOR)): процесс $$(if [ -z "$$PID" ]; then echo 'не жив'; else echo жив; fi), записей краша: $$CRASHES$(RESET)\n"; \
+		adb -e logcat -d -b crash 2>/dev/null | tail -40; \
+	else \
+		printf "$(GREEN)Смоук пройден: release ($(FLAVOR)) запустился без краша$(RESET)\n"; \
+	fi; \
+	adb -e shell am force-stop $(SMOKE_PACKAGE) >/dev/null 2>&1; \
+	adb -e uninstall $(SMOKE_PACKAGE) >/dev/null 2>&1; \
+	if [ -z "$$PID" ] || [ "$$CRASHES" != "0" ]; then exit 1; fi; \
+	printf "$(YELLOW)Данные $(SMOKE_PACKAGE) на эмуляторе стёрты — при необходимости: make install && make seed-demo-db$(RESET)\n"
 
 # Настройка окружения
 ## setup: Установка и настройка инструментов для локальной разработки (markdownlint-cli)
@@ -435,6 +484,10 @@ _WHATS_NEW_FILE := fastlane/metadata/android/ru-RU/whats_new/$(VERSION_NAME).txt
 RUSTORE_APP_ID ?= com.dayscounter
 export RUSTORE_APP_ID
 APP_NAME ?= dayscounter
+# Пакет release-smoke: установка/запуск release-APK на эмуляторе
+SMOKE_PACKAGE ?= com.dayscounter
+# Пауза перед проверкой живости процесса (сек)
+SMOKE_WAIT ?= 8
 
 # Общий prerequisite для rustore и rustore-draft: инкремент VERSION_CODE,
 # build AAB, upload Crashlytics mapping, копирование в корень.
@@ -458,9 +511,10 @@ _rustore_build_aab: _ensure_secrets
 whats-new:
 	@./tools/release/scripts/_generate_whats_new.sh "$(VERSION_NAME)" "$(_WHATS_NEW_FILE)"
 
-## rustore: Собрать AAB и опубликовать в RuStore (все 4 шага: auth → draft → upload → commit). Файл: $(APP_NAME){VERSION_CODE}.aab
+## rustore: Собрать AAB и опубликовать в RuStore (смоук release на эмуляторе, затем auth → draft → upload → commit). Файл: $(APP_NAME){VERSION_CODE}.aab
 ##   SKIP_PUBLISH=1 — собрать AAB без загрузки в RuStore (escape hatch для локальной отладки)
 rustore: _rustore_build_aab whats-new
+	@$(call maybe_release_smoke,rustore)
 	@VERSION_CODE=$$(grep "^VERSION_CODE=" gradle.properties | cut -d'=' -f2); \
 	OUTPUT_FILE="$(APP_NAME)$$VERSION_CODE.aab"; \
 	if [ -z "$(SKIP_PUBLISH)" ]; then \
@@ -470,9 +524,10 @@ rustore: _rustore_build_aab whats-new
 		printf "$(YELLOW)SKIP_PUBLISH=1 — пропускаю загрузку в RuStore. AAB готов: $$OUTPUT_FILE$(RESET)\n"; \
 	fi
 
-## rustore-draft: Собрать AAB и создать черновик в RuStore (без отправки на модерацию).
+## rustore-draft: Собрать AAB и создать черновик в RuStore (смоук release на эмуляторе, без отправки на модерацию).
 ##   Используется для двухшагового workflow: draft → проверка в Console → make rustore-commit VID=<vid>.
 rustore-draft: _rustore_build_aab whats-new
+	@$(call maybe_release_smoke,rustore)
 	@VERSION_CODE=$$(grep "^VERSION_CODE=" gradle.properties | cut -d'=' -f2); \
 	OUTPUT_FILE="$(APP_NAME)$$VERSION_CODE.aab"; \
 	printf "$(YELLOW)Загружаю в RuStore (auth → draft → upload, без commit)...$(RESET)\n"; \
@@ -497,4 +552,4 @@ rustore-commit:
 ## all: Полная проверка (сборка + тесты + линтер) и установка APK на устройство
 all: check install
 
-.PHONY: build clean test scripts-test guard_domain lint lint-android format check install all android-test memory-check test-all android-test-report screenshots screenshots-ru screenshots-en update_readme update_readme_versions _ensure_secrets _ensure_animations_off _require_device setup setup_ssh setup_git_hooks help rustore rustore-draft rustore-commit whats-new apk _load_secrets _check_markdownlint emulator-fast seed-demo-db
+.PHONY: build clean test scripts-test guard_domain lint lint-android format check install all android-test memory-check test-all android-test-report screenshots screenshots-ru screenshots-en update_readme update_readme_versions _ensure_secrets _ensure_animations_off _require_device _require_emulator setup setup_ssh setup_git_hooks help rustore rustore-draft rustore-commit whats-new apk release-smoke _load_secrets _check_markdownlint emulator-fast seed-demo-db

@@ -75,6 +75,8 @@ make rustore
 4. Копирует AAB в корень проекта: `dayscounter{N}.aab`
 5. Загружает AAB в RuStore через RuStore API (см. [Публикация в RuStore](#публикация-в-rustore))
 
+Перед загрузкой в RuStore выполняется смоук-гейт `release-smoke`: он собирает release-APK, устанавливает и запускает его на эмуляторе и проверяет, что процесс жив и crash-буфер logcat пуст — так ловятся release-only регрессии (R8/proguard-правила, resource shrinking), невидимые debug-тестам. Гейт требует запущенный эмулятор (без него сборка падает) и стирает данные `com.dayscounter` на нём — демо-данные восстанавливаются через `make install && make seed-demo-db`. Гейт адресует только эмулятор (`adb -e`): подключённое физическое устройство не затрагивается. Пропустить гейт можно переменной `SKIP_SMOKE=1` (с предупреждением в выводе): `make rustore SKIP_SMOKE=1`.
+
 Для локальной отладки или когда нужно собрать AAB без загрузки в RuStore:
 
 ```bash
@@ -103,6 +105,8 @@ make rustore-commit VID=<versionId>
 
 Под капотом `make rustore-draft` вызывает `tools/release/scripts/rustore_publish.sh` с `RUSTORE_MODE=upload` (auth → create-draft → upload AAB, без commit), `make rustore-commit VID=<vid>` — с `RUSTORE_MODE=commit` (только POST `/commit?priorityUpdate=0`). Найденный `versionId` скрипт дополнительно сохраняет в `.secrets/.last_rustore_vid` — `make rustore-draft` читает его и печатает готовую команду `make rustore-commit VID=...`. Полный 4-шаговый `make rustore` остаётся как shortcut для типового случая.
 
+Смоук-гейт выполняется на шаге 2 (`make rustore-draft`) — release-сборка проверяется на эмуляторе до создания черновика (см. описание гейта в разделе выше). `make rustore-commit` гейт не запускает: смоук уже прошёл на draft-этапе.
+
 ### Релизный APK (для GitHub Release)
 
 Для создания подписанного APK выполните:
@@ -116,6 +120,8 @@ make apk FLAVOR=github
 1. Создает подписанный APK-файл: `dayscounter{VERSION_CODE}.apk` (например, `dayscounter1.apk`, `dayscounter2.apk`) — flavor `github`
 2. Отображает версию и номер сборки
 3. **Не увеличивает** номер сборки (`VERSION_CODE`)
+
+После сборки выполняется тот же смоук-гейт `release-smoke`, что и в `make rustore` (описание — в разделе [Релизный AAB](#релизный-aab-для-публикации-в-rustore)): требует запущенный эмулятор, стирает данные `com.dayscounter` на нём; пропуск — `SKIP_SMOKE=1`.
 
 Файл попадает в `app/build/outputs/apk/github/release/app-github-release.apk`, затем копируется в корень проекта как `dayscounter{N}.apk`. После сборки APK нужно вручную загрузить на GitHub Release через консоль.
 
