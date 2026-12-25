@@ -2,7 +2,8 @@
 # Обёртка gradle-прогонов: печатает heartbeat раз в 30 с, пока gradle молчит.
 # Полный вывод уходит во временный лог; по завершении печатается его хвост
 # (3 строки — успех, 80 — при падении, чтобы видеть ошибку сборки/тестов).
-INTERVAL=30
+# INTERVAL переопределяется в тестах (GRADLE_HEARTBEAT_INTERVAL)
+INTERVAL=${GRADLE_HEARTBEAT_INTERVAL:-30}
 LOG=$(mktemp)
 "$@" >"$LOG" 2>&1 &
 PID=$!
