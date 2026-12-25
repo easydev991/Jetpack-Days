@@ -92,13 +92,18 @@ make android-test
 ## screenshot-tests модуль
 
 Отдельный Gradle-модуль `screenshot-tests/` — генерация скриншотов
-для магазина приложений (fastlane), не обычные тесты:
+для магазина приложений (`make screenshots`), не обычные тесты:
 
 - `targetProjectPath = ":app"` — зависит от app-модуля
-- Кастомный раннер `ScreenshotTestRunner` (`AndroidJUnitRunner`)
-- `createAndroidComposeRule<MainActivity>()` + `LocaleTestRule`
-  (переключение локалей)
-- Скриншоты через `Screengrab` с `UiAutomatorScreenshotStrategy`
+- Стандартный раннер `androidx.test.runner.AndroidJUnitRunner`
+- `createAndroidComposeRule<MainActivity>()`; навигация по UI — Espresso
+  API через ComposeTestRule
+- Локаль задаётся СНАРУЖИ теста (`adb shell cmd locale set-app-locales`
+  в цикле Makefile-таргета); тест читает тег из runner-аргументов
+  (`-e locale <tag>`) — только для языка демо-фикстуры
+- Кадр снимает сам тест через `UiDevice.takeScreenshot()` (весь
+  framebuffer, включая нав-/статусбар) в app-specific
+  `getExternalFilesDir(Pictures)/screenshots/<locale>/`
 - Демо-данные вставляются через `database.itemDao().insertItem()` напрямую
 - Результат: `fastlane/metadata/android` (см. `make screenshots`)
 

@@ -7,9 +7,6 @@ RED=\033[1;31m
 BOLD=\033[1m
 RESET=\033[0m
 
-# Версия Ruby в проекте — из .ruby-version (эталон Jetpack-MyWorkouts)
-RUBY_VERSION := $(shell cat .ruby-version)
-
 # Канал дистрибуции: rustore или github (по умолчанию)
 FLAVOR ?= github
 FLAVOR_TITLE := $(if $(filter rustore,$(FLAVOR)),Rustore,Github)
@@ -21,10 +18,9 @@ endif
 SECRETS_REPO = git@github.com:easydev991/android-secrets.git
 SECRETS_DIR = jetpackdays
 
-# Глобальные настройки шелла для работы с rbenv и bundle
+# Глобальные настройки шелла
 SHELL := /bin/bash
 .ONESHELL:
-BUNDLE_EXEC := RBENV_VERSION=$(RUBY_VERSION) bundle exec
 
 # Prerequisite для gradle-целей: гарантирует .secrets/keystore и app/google-services.json
 # (см. _ensure_secrets ниже). Не триггерит лишний git clone на каждой dev-итерации.
@@ -225,96 +221,11 @@ apk: _ensure_secrets
 	printf "$(YELLOW)Версия: $$VERSION_NAME (build $$VERSION_CODE)$(RESET)\n"
 
 # Настройка окружения
-## setup: Установка и настройка инструментов для локальной разработки (rbenv, Ruby, fastlane, markdownlint-cli)
+## setup: Установка и настройка инструментов для локальной разработки (markdownlint-cli)
 setup:
-	@$(MAKE) _check_rbenv
-	@$(MAKE) _check_ruby
-	@$(MAKE) _check_ruby_version_file
-	@$(MAKE) _check_bundler
-	@$(MAKE) _check_gemfile
-	@$(MAKE) _install_gemfile_deps
-	@$(MAKE) setup_fastlane
 	@$(MAKE) _check_markdownlint
 	@$(MAKE) setup_ssh
 	@$(MAKE) setup_git_hooks
-
-## _check_rbenv: Проверка наличия rbenv
-_check_rbenv:
-	@printf "$(YELLOW)Проверка rbenv...$(RESET)\n"
-	@if ! command -v rbenv >/dev/null 2>&1; then \
-		printf "Установка rbenv...\n"; \
-		brew install rbenv ruby-build; \
-		rbenv init -; \
-	else \
-		printf "$(GREEN)rbenv уже установлен$(RESET)\n"; \
-	fi
-
-## _check_ruby: Проверка наличия Ruby нужной версии
-_check_ruby:
-	@printf "\n"
-	@printf "$(YELLOW)Проверка Ruby версии $(RUBY_VERSION)...$(RESET)\n"
-	@if ! rbenv versions | grep -q $(RUBY_VERSION); then \
-		printf "Установка Ruby $(RUBY_VERSION)...\n"; \
-		rbenv install $(RUBY_VERSION); \
-	fi
-	@printf "$(GREEN)Ruby $(shell rbenv versions | grep $(RUBY_VERSION))$(RESET)\n"
-
-## _check_ruby_version_file: Проверка и создание файла .ruby-version
-_check_ruby_version_file:
-	@printf "\n"
-	@printf "$(YELLOW)Проверка содержимого файла .ruby-version...$(RESET)\n"
-	@if [ ! -f .ruby-version ] || [ "$(shell cat .ruby-version 2>/dev/null || echo '')" != "$(RUBY_VERSION)" ]; then \
-		printf "$(YELLOW)Файл .ruby-version не найден или содержит неверную версию. Обновляю...$(RESET)\n"; \
-		echo "$(RUBY_VERSION)" > .ruby-version; \
-	else \
-		printf "$(GREEN)Файл .ruby-version корректно настроен$(RESET)\n"; \
-	fi
-	@RBENV_VERSION=$(RUBY_VERSION) ruby -v >/dev/null 2>&1 || true
-	@printf "$(GREEN)Ruby активирован локально для проекта$(RESET)\n"
-
-## _check_bundler: Проверка наличия Bundler
-_check_bundler:
-	@printf "\n"
-	@printf "$(YELLOW)Проверка Bundler...$(RESET)\n"
-	@if [ -f Gemfile.lock ]; then \
-		BUNDLER_VERSION=$$(grep -A 1 "BUNDLED WITH" Gemfile.lock | tail -n 1 | xargs); \
-		if [ -z "$$BUNDLER_VERSION" ]; then \
-			printf "$(RED)Не удалось определить версию Bundler из Gemfile.lock$(RESET)\n"; \
-			exit 1; \
-		fi; \
-		if ! RBENV_VERSION=$(RUBY_VERSION) gem list -i bundler -v "$$BUNDLER_VERSION" >/dev/null 2>&1; then \
-			printf "Установка Bundler версии $$BUNDLER_VERSION...\n"; \
-			RBENV_VERSION=$(RUBY_VERSION) gem install bundler -v "$$BUNDLER_VERSION"; \
-		else \
-			printf "$(GREEN)Bundler версии $$BUNDLER_VERSION уже установлен$(RESET)\n"; \
-		fi; \
-	else \
-		printf "$(YELLOW)Файл Gemfile.lock не найден, устанавливаю последнюю версию bundler...$(RESET)\n"; \
-		RBENV_VERSION=$(RUBY_VERSION) gem install bundler; \
-	fi
-
-## _check_gemfile: Проверка наличия Gemfile
-_check_gemfile:
-	@printf "\n"
-	@printf "$(YELLOW)Проверка Gemfile...$(RESET)\n"
-	@if [ ! -f "Gemfile" ]; then \
-		printf "$(RED)Ошибка: Gemfile не найден в корне проекта$(RESET)\n"; \
-		exit 1; \
-	else \
-		printf "$(GREEN)Gemfile найден$(RESET)\n"; \
-	fi
-
-## _install_gemfile_deps: Установка зависимостей из Gemfile
-_install_gemfile_deps:
-	@printf "\n"
-	@printf "$(YELLOW)Установка Ruby-зависимостей...$(RESET)\n"
-	@if ! RBENV_VERSION=$(RUBY_VERSION) bundle check >/dev/null 2>&1; then \
-		printf "Выполняется bundle install...\n"; \
-		RBENV_VERSION=$(RUBY_VERSION) bundle install; \
-		printf "$(GREEN)Все Ruby-зависимости успешно установлены$(RESET)\n"; \
-	else \
-		printf "$(GREEN)Все Ruby-зависимости уже установлены$(RESET)\n"; \
-	fi
 
 ## _check_markdownlint: Проверка наличия markdownlint-cli
 _check_markdownlint:
@@ -403,16 +314,6 @@ setup_ssh:
 	@printf "$(YELLOW)Проверка соединения с github.com...$(RESET)\n"; \
 	ssh -T git@github.com || true
 
-## setup_fastlane: Инициализировать fastlane (создать папку fastlane и Fastfile)
-setup_fastlane:
-	@printf "$(YELLOW)Инициализация fastlane...$(RESET)\n"
-	@if [ -d "fastlane" ] && [ -f "fastlane/Fastfile" ]; then \
-		printf "$(GREEN)Fastlane уже инициализирован$(RESET)\n"; \
-	else \
-		$(BUNDLE_EXEC) fastlane init --skip-github --skip-wizard; \
-		printf "$(GREEN)Fastlane инициализирован успешно$(RESET)\n"; \
-	fi
-
 ## setup_git_hooks: Настроить Git hooks для автоматического обновления README.md
 setup_git_hooks:
 	@printf "$(YELLOW)Настройка Git hooks...$(RESET)\n"
@@ -429,55 +330,71 @@ setup_git_hooks:
 	@printf "$(GREEN)Git hooks настроены: core.hooksPath = .githooks$(RESET)\n"
 	@printf "$(YELLOW)Теперь pre-commit хук проверяет схемы Room (bump версии), чистоту домена и обновляет версии в README.md$(RESET)\n"
 
-## update_fastlane: Проверить и установить обновления fastlane
-update_fastlane:
-	@printf "$(YELLOW)Проверка обновлений fastlane...$(RESET)\n"
-	@if $(BUNDLE_EXEC) bundle outdated fastlane 2>/dev/null | grep -q "fastlane"; then \
-		printf "Обнаружены обновления fastlane. Установка...\n"; \
-		$(BUNDLE_EXEC) bundle update fastlane; \
-		printf "$(GREEN)Fastlane обновлен$(RESET)\n"; \
-	else \
-		printf "$(GREEN)Fastlane уже последней версии$(RESET)\n"; \
-	fi
-
-## fastlane: Запустить меню команд fastlane
-fastlane:
-	@if [ ! -d fastlane ] || [ ! -f fastlane/Fastfile ]; then \
-		printf "$(RED)fastlane не инициализирован в проекте$(RESET)\n"; \
-		$(MAKE) setup_fastlane; \
-		if [ ! -d fastlane ] || [ ! -f fastlane/Fastfile ]; then \
-			printf "$(RED)Нужно инициализировать fastlane перед использованием$(RESET)\n"; \
-			exit 1; \
-		fi; \
-	fi
-	@printf "$(YELLOW)Запуск меню команд fastlane...$(RESET)\n"
-	@$(BUNDLE_EXEC) fastlane
-
 # Дополнительно
-## screenshots: Генерировать скриншоты для всех локалей через fastlane
-screenshots: _ensure_secrets
-	@$(MAKE) _build_screenshots_apk
-	@printf "$(YELLOW)Генерирую скриншоты через fastlane...$(RESET)\n"
-	@$(MAKE) _ensure_fastlane
-	@PATH="/Users/Oleg991/Library/Android/sdk/platform-tools:$$PATH" $(BUNDLE_EXEC) fastlane screenshots
-	@$(MAKE) _cleanup_screenshots_apk
-	@$(MAKE) update_readme
+# Скриншоты для маркетплейса
+DEVICE_PNG_DIR := /storage/emulated/0/Android/data/com.dayscounter/files/Pictures/screenshots
+META_DIR := fastlane/metadata/android
+# Компонент instrumentation: пакет test-APK (namespace) + runner
+SCREENSHOTS_COMPONENT := com.dayscounter.screenshots/androidx.test.runner.AndroidJUnitRunner
+LOCALES ?= ru-RU en-US
 
-## screenshots-ru: Генерировать скриншоты только на русском
-screenshots-ru: _ensure_secrets
-	@$(MAKE) _build_screenshots_apk
-	@printf "$(YELLOW)Генерирую скриншоты (русский)...$(RESET)\n"
-	@$(MAKE) _ensure_fastlane
-	@PATH="/Users/Oleg991/Library/Android/sdk/platform-tools:$$PATH" $(BUNDLE_EXEC) fastlane screenshots_ru
-	@$(MAKE) _cleanup_screenshots_apk
+ifeq ($(strip $(LOCALES)),)
+$(error LOCALES is empty. Expected: ru-RU en-US)
+endif
+ifneq ($(filter ru-RU en-US,$(LOCALES)),$(LOCALES))
+$(error Unknown LOCALES=$(LOCALES). Expected: ru-RU en-US)
+endif
 
-## screenshots-en: Генерировать скриншоты только на английском
-screenshots-en: _ensure_secrets
-	@$(MAKE) _build_screenshots_apk
-	@printf "$(YELLOW)Генерирую скриншоты (английский)...$(RESET)\n"
-	@$(MAKE) _ensure_fastlane
-	@PATH="/Users/Oleg991/Library/Android/sdk/platform-tools:$$PATH" $(BUNDLE_EXEC) fastlane screenshots_en
-	@$(MAKE) _cleanup_screenshots_apk
+# Ручной am instrument вместо :screenshot-tests:connectedDebugAndroidTest:
+# AGP после connected-прогона удаляет оба APK, а вместе с приложением и его
+# app-specific каталог с PNG — adb pull после задачи забирал бы пустоту.
+# Собираем и ставим сами, pull — между итерациями цикла, анинсталла нет.
+# Успех прогона распознаём по '^OK' в выводе: am instrument всегда exit 0,
+# даже при FAILURES.
+# `sleep 5` после set-app-locales — пауза на применение локали перед
+# запуском instrumentation; тост IME "Changed the keyboard language..."
+# она не накрывает: тост публикуется при старте activity, его пережидает
+# тест паузой перед первым кадром (один раз на прогон локали).
+# Каталог PNG чистим по-локально внутри цикла: обёртки screenshots-ru/-en
+# не должны сносить снимки второй локали.
+# adb root на user-образах (Google Play) выходит с 0 даже при отказе —
+# после него проверяем фактический uid устройства.
+# README обновляем прямыми вызовами скриптов вместо $(MAKE): рецепт — одна
+# логическая строка (склейка \), и $(MAKE) в ней make исполняет даже под -n —
+# dry-run превращался в живой прогон.
+# При сбое set-app-locales цикл прекращается, локаль восстанавливается гарантированно.
+
+## screenshots: Генерировать скриншоты для локалей LOCALES (по умолчанию ru-RU en-US) в fastlane/metadata
+screenshots: _ensure_secrets _require_device
+	@adb root && adb wait-for-device; \
+	[ "$$(adb shell id -u)" = "0" ] || { printf "$(RED)adb root недоступен: нужен образ без Google Play (см. docs/deployment.md)$(RESET)\n"; exit 1; }; \
+	./gradlew :app:assembleRustoreDebug :screenshot-tests:assembleDebug --console=plain || exit 1; \
+	adb install -r -t app/build/outputs/apk/rustore/debug/app-rustore-debug.apk || exit 1; \
+	adb install -r -t screenshot-tests/build/outputs/apk/debug/screenshot-tests-debug.apk || exit 1; \
+	adb shell rm -rf $(DEVICE_PNG_DIR); \
+	status=0; \
+	for locale in $(LOCALES); do \
+		printf "$(YELLOW)Локаль $$locale...$(RESET)\n"; \
+		adb shell cmd locale set-app-locales com.dayscounter --user 0 --locales $$locale || { status=1; break; }; \
+		sleep 5; \
+		rm -rf $(META_DIR)/$$locale/images/phoneScreenshots; \
+		out=$$(adb shell am instrument -w -e locale $$locale $(SCREENSHOTS_COMPONENT)); \
+		printf '%s\n' "$$out"; \
+		printf '%s' "$$out" | grep -q '^OK' || status=1; \
+		mkdir -p $(META_DIR)/$$locale/images/phoneScreenshots; \
+		adb pull $(DEVICE_PNG_DIR)/$$locale/. $(META_DIR)/$$locale/images/phoneScreenshots/ || status=1; \
+	done; \
+	adb shell cmd locale set-app-locales com.dayscounter --user 0 || status=1; \
+	if [ $$status -ne 0 ]; then exit $$status; fi; \
+	printf "$(GREEN)Скриншоты готовы: fastlane/metadata/android$(RESET)\n"; \
+	python3 scripts/update_readme.py && \
+	bash "$$(git rev-parse --show-toplevel)/scripts/update_readme_versions.sh" "$$(git rev-parse --show-toplevel)"
+
+## screenshots-ru: Генерировать скриншоты только для ru-RU
+screenshots-ru: ; $(MAKE) screenshots LOCALES=ru-RU
+
+## screenshots-en: Генерировать скриншоты только для en-US
+screenshots-en: ; $(MAKE) screenshots LOCALES=en-US
 
 
 ## update_readme: Обновить таблицу со скриншотами и версии в README.md
@@ -496,34 +413,6 @@ update_readme_versions:
 	@printf "$(YELLOW)Обновляю версии в README.md...$(RESET)\n"
 	@bash "$$(git rev-parse --show-toplevel)/scripts/update_readme_versions.sh" "$$(git rev-parse --show-toplevel)"
 	@printf "$(GREEN)Версии обновлены успешно$(RESET)\n"
-
-## _build_screenshots_apk: Подготовить APK для скриншотов (удаление старых и сборка новых)
-_build_screenshots_apk: _ensure_secrets
-	@printf "$(YELLOW)Удаляю старые APK артефакты...$(RESET)\n"
-	@rm -rf app/build/outputs/apk
-	@rm -rf screenshot-tests/build/outputs/apk
-	@printf "$(YELLOW)Собираю APK для скриншотов...$(RESET)\n"
-	@./gradlew :app:assembleRustoreDebug :screenshot-tests:assembleDebug --quiet
-	@mkdir -p app/build/outputs/apk/debug
-	@cp app/build/outputs/apk/rustore/debug/app-rustore-debug.apk app/build/outputs/apk/debug/app-debug.apk
-	@printf "$(GREEN)APK для скриншотов готовы (flavor-APK скопирован в путь Fastfile)$(RESET)\n"
-
-## _cleanup_screenshots_apk: Удалить APK артефакты после генерации скриншотов
-_cleanup_screenshots_apk:
-	@printf "$(YELLOW)Удаляю APK артефакты после генерации...$(RESET)\n"
-	@rm -rf app/build/outputs/apk
-	@printf "$(GREEN)Скриншоты готовы: fastlane/metadata/android$(RESET)\n"
-
-## _ensure_fastlane: Проверить что fastlane готов к использованию
-_ensure_fastlane:
-	@if [ ! -d "fastlane" ] || [ ! -f "fastlane/Fastfile" ]; then \
-		printf "$(RED)fastlane не инициализирован в проекте$(RESET)\n"; \
-		exit 1; \
-	fi
-	@if ! command -v rbenv >/dev/null 2>&1; then \
-		printf "$(RED)rbenv не установлен. Запустите: make setup$(RESET)\n"; \
-		exit 1; \
-	fi
 
 ## android-test-report: Открыть HTML отчет интеграционных тестов в браузере
 # AGP 9 складывает отчет в connected/<buildType>/flavors/<flavor>/, до AGP 9 был connected/<variant>/
@@ -608,4 +497,4 @@ rustore-commit:
 ## all: Полная проверка (сборка + тесты + линтер) и установка APK на устройство
 all: check install
 
-.PHONY: build clean test scripts-test guard_domain lint lint-android format check install all android-test memory-check test-all android-test-report screenshots screenshots-ru screenshots-en update_readme update_readme_versions _build_screenshots_apk _cleanup_screenshots_apk _ensure_fastlane _ensure_secrets _ensure_animations_off _require_device setup setup_fastlane setup_ssh setup_git_hooks update_fastlane fastlane help rustore rustore-draft rustore-commit whats-new apk _load_secrets _check_rbenv _check_ruby _check_ruby_version_file _check_bundler _check_gemfile _install_gemfile_deps _check_markdownlint emulator-fast seed-demo-db
+.PHONY: build clean test scripts-test guard_domain lint lint-android format check install all android-test memory-check test-all android-test-report screenshots screenshots-ru screenshots-en update_readme update_readme_versions _ensure_secrets _ensure_animations_off _require_device setup setup_ssh setup_git_hooks help rustore rustore-draft rustore-commit whats-new apk _load_secrets _check_markdownlint emulator-fast seed-demo-db

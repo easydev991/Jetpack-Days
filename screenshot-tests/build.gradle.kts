@@ -19,7 +19,7 @@ android {
         minSdk = 26
         targetSdk = 37
 
-        testInstrumentationRunner = "com.dayscounter.screenshots.ScreenshotTestRunner"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // Пиннит потребляемый variant :app как rustore (без явного flavor
         // :screenshot-tests собрал бы 4 test-APK вместо 2).
@@ -51,7 +51,6 @@ dependencies {
     implementation(libs.androidx.compose.ui.test.junit4)
     implementation(libs.androidx.test.uiautomator)
     implementation(libs.kotlinx.serialization.json)
-    implementation(libs.screengrab)
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
 }

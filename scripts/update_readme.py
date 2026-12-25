@@ -3,12 +3,11 @@
 
 """
 Скрипт для обновления таблицы скриншотов в README.md
-Находит актуальные файлы скриншотов по шаблону {номер}-{описание}_*.png
+Находит файлы скриншотов по точному имени {номер}-{описание}.png
 и обновляет пути в существующих <img> тегах
 """
 
 import os
-import glob
 import re
 
 # Список скриншотов для обновления (формат: "номер-описание")
@@ -25,17 +24,10 @@ SCREENSHOTS_DIR = f"fastlane/metadata/android/{LOCALE}/images/phoneScreenshots"
 README_FILE = "README.md"
 
 
-def find_latest_screenshot(pattern):
-    """Найти актуальный файл скриншота (с последней временной меткой)"""
-    search_pattern = os.path.join(SCREENSHOTS_DIR, f"{pattern}_*.png")
-    files = glob.glob(search_pattern)
-
-    if not files:
-        return None
-
-    # Сортируем по временной метке (последняя часть названия файла)
-    files.sort(key=lambda x: x.split('_')[-1], reverse=True)
-    return files[0]
+def find_screenshot(pattern):
+    """Найти файл скриншота по точному имени {номер}-{описание}.png"""
+    path = os.path.join(SCREENSHOTS_DIR, f"{pattern}.png")
+    return path if os.path.exists(path) else None
 
 
 def update_readme():
@@ -57,15 +49,16 @@ def update_readme():
 
     updated = False
     for screenshot in SCREENSHOTS:
-        screenshot_path = find_latest_screenshot(screenshot)
+        screenshot_path = find_screenshot(screenshot)
 
         if not screenshot_path:
-            print(f"⚠️  Предупреждение: файл скриншота не найден для шаблона {screenshot}_*.png")
+            print(f"⚠️  Предупреждение: файл скриншота не найден: {screenshot}.png")
             continue
 
         # Паттерн для поиска существующего <img> тега с этим скриншотом
-        # Ищет: <img src="./fastlane/.../1-demoList_любые_цифры.png" ...>
-        pattern = rf'<img\s+src="\./fastlane/metadata/android/[^/]+/images/phoneScreenshots/{re.escape(screenshot)}_\d+\.png"[^>]*>'
+        # Ищет: <img src="./fastlane/.../1-demoList.png" ...> (и старый
+        # формат с таймстампом 1-demoList_<цифры>.png — разовая миграция)
+        pattern = rf'<img\s+src="\./fastlane/metadata/android/[^/]+/images/phoneScreenshots/{re.escape(screenshot)}(?:_\d+)?\.png"[^>]*>'
         
         new_img_tag = f'<img src="./{screenshot_path}" alt="">'
 

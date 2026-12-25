@@ -1,6 +1,8 @@
 package com.dayscounter.screenshots
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.os.Environment
 import android.util.Log
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -13,24 +15,25 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.UiDevice
 import com.dayscounter.MainActivity
 import com.dayscounter.R
 import com.dayscounter.data.database.DaysDatabase
 import com.dayscounter.data.database.entity.ItemEntity
 import com.dayscounter.domain.model.DisplayOption
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import tools.fastlane.screengrab.Screengrab
-import tools.fastlane.screengrab.UiAutomatorScreenshotStrategy
-import tools.fastlane.screengrab.locale.LocaleTestRule
-import java.util.Locale
+import java.io.File
+import kotlin.time.Duration.Companion.seconds
 
 /**
- * UI тесты для автоматической генерации скриншотов для Google Play Store.
+ * UI тесты для автоматической генерации маркетплейс-скриншотов
+ * (запуск — таргет `make screenshots`).
  *
  * Генерирует 5 скриншотов для двух локалей (ru-RU и en-US):
  * 1. 1-demoList — демо-список на главном экране
@@ -39,31 +42,34 @@ import java.util.Locale
  * 4. 4-beforeSave — перед сохранением новой записи
  * 5. 5-sortByDate — нажатая кнопка сортировки на главном экране после сохранения
  *
- * Запуск: ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.dayscounter.screenshots.ScreenshotsTest
+ * UI-локаль выставляется СНАРУЖИ теста, до instrumentation-запуска:
+ * `adb shell cmd locale set-app-locales com.dayscounter --user 0
+ * --locales <tag>` (цикл по локалям делает Makefile-таргет). Тест
+ * читает тег локали из runner-аргументов (`-e locale <tag>`) только
+ * для выбора языка демо-фикстуры и вводимого текста.
  *
- * Примечание: Тест использует Espresso API через ComposeTestRule для навигации по UI
- * и Screengrab для захвата скриншотов с автоматическим переключением локалей.
+ * Захват кадра — `UiDevice.takeScreenshot()`: рисует framebuffer целиком
+ * (нав-/статусбар включительно), PNG пишется в app-specific
+ * `getExternalFilesDir(Pictures)/screenshots/<locale>/`, откуда его
+ * забирает `adb pull`. Навигация по UI — Espresso API через ComposeTestRule.
  */
 @RunWith(AndroidJUnit4::class)
 class ScreenshotsTest {
     @get:Rule
     val composeTestRule = createAndroidComposeRule<MainActivity>()
 
-    @Rule
-    @JvmField
-    val localeTestRule = LocaleTestRule()
-
     private lateinit var context: Context
     private lateinit var database: DaysDatabase
+
+    /** Тег локали из runner-аргументов (`-e locale <tag>`), дефолт ru-RU. */
+    private lateinit var localeTag: String
 
     @Before
     fun setup() =
         runBlocking {
             context = InstrumentationRegistry.getInstrumentation().targetContext
+            localeTag = InstrumentationRegistry.getArguments().getString("locale") ?: "ru-RU"
             database = DaysDatabase.getDatabase(context.applicationContext)
-
-            // Устанавливаем стратегию скриншотов для Compose
-            Screengrab.setDefaultScreenshotStrategy(UiAutomatorScreenshotStrategy())
 
             // Очищаем базу данных перед тестом
             database.itemDao().deleteAllItems()
@@ -87,10 +93,15 @@ class ScreenshotsTest {
         composeTestRule.waitForIdle()
         Thread.sleep(2000) // Дополнительная пауза для полной загрузки UI
 
+        // Пауза один раз на прогон локали: пережидаем системный тост IME
+        // «Changed the keyboard language…», публикуемый клавиатурой один
+        // раз при старте activity (в последующие кадры он уже не попадает)
+        runBlocking { delay(5.seconds) }
+
         Log.d("ScreenshotsTest", "Снимаем скриншот 1: Демо-список")
 
         // Скриншот 1: Демо-список на главном экране
-        Screengrab.screenshot("1-demoList")
+        capture("1-demoList")
 
         Thread.sleep(1000)
 
@@ -149,7 +160,7 @@ class ScreenshotsTest {
 
         Log.d("ScreenshotsTest", "Снимаем скриншот 2: DatePicker открыт")
 
-        Screengrab.screenshot("2-chooseDate")
+        capture("2-chooseDate")
 
         Log.d("ScreenshotsTest", "Закрываем DatePicker")
         // Закрываем DatePicker нажатием OK
@@ -162,17 +173,16 @@ class ScreenshotsTest {
 
         Log.d("ScreenshotsTest", "Снимаем скриншот 3: Выбрана опция отображения")
 
-        Screengrab.screenshot("3-chooseDisplayOption")
+        capture("3-chooseDisplayOption")
 
         // Скриншот 4: Заполненная форма перед сохранением
         Log.d("ScreenshotsTest", "Заполняем поле заголовка")
-        // Заполняем поле заголовка в зависимости от текущей локали
-        val currentLocale = Locale.getDefault()
+        // Заполняем поле заголовка в зависимости от локали прогона
         val testTitle =
-            if (currentLocale.language == "ru") {
-                "Слетали на море"
-            } else {
+            if (localeTag.startsWith("en")) {
                 "Travelled to the seaside"
+            } else {
+                "Слетали на море"
             }
 
         composeTestRule.onNodeWithText(activity.getString(R.string.title)).performClick()
@@ -187,12 +197,12 @@ class ScreenshotsTest {
         Thread.sleep(500)
 
         Log.d("ScreenshotsTest", "Заполняем поле деталей")
-        // Заполняем поле деталей в зависимости от текущей локали
+        // Заполняем поле деталей в зависимости от локали прогона
         val testDetails =
-            if (currentLocale.language == "ru") {
-                "Отдыхали у теплого моря, купались, загорали и катались на велосипедах"
-            } else {
+            if (localeTag.startsWith("en")) {
                 "Relaxed by the warm sea, swam, sunbathed and rode bicycles"
+            } else {
+                "Отдыхали у теплого моря, купались, загорали и катались на велосипедах"
             }
 
         composeTestRule.onNodeWithText(activity.getString(R.string.details)).performClick()
@@ -208,7 +218,7 @@ class ScreenshotsTest {
 
         Log.d("ScreenshotsTest", "Снимаем скриншот 4: Заполненная форма")
 
-        Screengrab.screenshot("4-beforeSave")
+        capture("4-beforeSave")
 
         Log.d("ScreenshotsTest", "Сохраняем запись")
         // Сохраняем запись
@@ -274,7 +284,7 @@ class ScreenshotsTest {
             "Снимаем скриншот 5: Главный экран с открытым меню сортировки (выбрано 'сначала старые')"
         )
 
-        Screengrab.screenshot("5-sortByDate")
+        capture("5-sortByDate")
     }
 
     /**
@@ -284,8 +294,7 @@ class ScreenshotsTest {
      * Заголовки и детали локализуются в зависимости от текущей локали (ru-RU или en-US).
      */
     private suspend fun loadDemoData() {
-        val currentLocale = Locale.getDefault()
-        val isEnglish = currentLocale.language == "en"
+        val isEnglish = localeTag.startsWith("en")
         val demoItems =
             listOf(
                 DemoItem(
@@ -396,4 +405,40 @@ class ScreenshotsTest {
         val timestampSeconds: Long,
         val colorTag: Int?
     )
+
+    /**
+     * Захват кадра с текущего экрана устройства.
+     *
+     * `UiDevice.takeScreenshot()` рисует framebuffer целиком
+     * (нав-/статусбар включительно). PNG пишется в app-specific
+     * `getExternalFilesDir(Pictures)/screenshots/<localeTag>/` —
+     * именно этот каталог забирает `adb pull` из Makefile-таргета.
+     *
+     * Системный тост IME «Changed the keyboard language…» (публикуется
+     * один раз при старте activity, живёт ~5 с) пережидается не здесь,
+     * а паузой перед первым кадром в `testScreenshots()` —
+     * `sleep 5` из Makefile после `set-app-locales` его не накрывает.
+     */
+    private fun capture(name: String) {
+        val bitmap =
+            checkNotNull(
+                UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).takeScreenshot()
+            ) { "UiDevice.takeScreenshot() вернул null — framebuffer недоступен" }
+        val dir =
+            File(
+                checkNotNull(context.getExternalFilesDir(Environment.DIRECTORY_PICTURES)) {
+                    "getExternalFilesDir(Pictures) вернул null — external storage недоступен"
+                },
+                "screenshots/$localeTag"
+            )
+        dir.mkdirs()
+        val file = File(dir, "$name.png")
+        file.outputStream().use { out ->
+            // compress возвращает false при ошибке записи —
+            // обрезанный или пустой файл мимо него не пройдёт
+            check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) {
+                "PNG не записан: $file"
+            }
+        }
+    }
 }
