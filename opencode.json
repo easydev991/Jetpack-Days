@@ -1,33 +1,28 @@
 {
   "$schema": "https://opencode.ai/config.json",
   "mcp": {
-    "mobile-mcp": {
-      "type": "local",
-      "command": ["npx", "-y", "@mobilenext/mobile-mcp@latest"],
-      "environment": {
-        "MOBILEMCP_DISABLE_TELEMETRY": "1",
-        "MOBILEMCP_ALLOW_UNSAFE_URLS": "1"
-      },
-      "enabled": true,
-      "timeout": 120000
-    },
-    "xcode": {
-      "enabled": false
-    },
-    "xcodebuild-mcp": {
-      "enabled": false
-    },
-    "gitlab": {
-      "enabled": false
+    "servers": {
+      "mobile-mcp": {
+        "type": "local",
+        "command": ["npx", "-y", "@mobilenext/mobile-mcp@latest"],
+        "environment": {
+          "MOBILEMCP_DISABLE_TELEMETRY": "1",
+          "MOBILEMCP_ALLOW_UNSAFE_URLS": "1"
+        },
+        "disabled": false,
+        "timeout": {
+          "startup": 120000,
+          "catalog": 120000,
+          "execution": 120000
+        }
+      }
     }
   },
   "instructions": [".agents/rules/*.md"],
-  "permissions": {
-    "bash": {
-      "bash scripts/*": "allow",
-      "zsh scripts/*": "allow",
-      "sh scripts/*": "allow",
-      "python3 scripts/*": "allow"
-    }
-  }
+  "permissions": [
+    { "action": "shell", "resource": "bash scripts/*", "effect": "allow" },
+    { "action": "shell", "resource": "zsh scripts/*", "effect": "allow" },
+    { "action": "shell", "resource": "sh scripts/*", "effect": "allow" },
+    { "action": "shell", "resource": "python3 scripts/*", "effect": "allow" }
+  ]
 }
