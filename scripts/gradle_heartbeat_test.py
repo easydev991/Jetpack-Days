@@ -4,13 +4,17 @@
 молчания, хвост лога (3 строки при успехе, 80 при падении) и пробрасывает
 exit-статус команды. Интервал переопределяется env-переменной
 GRADLE_HEARTBEAT_INTERVAL — тесты гоняются с секундным интервалом
-вместо продовых 30 с.
+вместо продовых 30 с. Время заглушено: sleep 1 (тик скрипта) длится 50 мс
+вместо 1 с (остальные sleep — реальные), поэтому тест с молчаливой командой
+идёт ~0.3 с, а не 2 с; формат вывода `[heartbeat +Ns]` остаётся продовым.
 
 Запуск: python3 scripts/gradle_heartbeat_test.py
 """
 
 import os
+import shutil
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -19,12 +23,23 @@ SCRIPT = REPO_ROOT / "scripts" / "gradle_heartbeat.sh"
 
 
 def run_heartbeat(command: list[str], interval: int = 1) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        [str(SCRIPT), *command],
-        capture_output=True,
-        text=True,
-        env={**os.environ, "GRADLE_HEARTBEAT_INTERVAL": str(interval)},
-    )
+    stub_dir = tempfile.mkdtemp()
+    stub = Path(stub_dir) / "sleep"
+    stub.write_text('#!/bin/sh\n[ "$1" = "1" ] && exec /bin/sleep 0.05\nexec /bin/sleep "$@"\n')
+    stub.chmod(0o755)
+    try:
+        return subprocess.run(
+            [str(SCRIPT), *command],
+            capture_output=True,
+            text=True,
+            env={
+                **os.environ,
+                "GRADLE_HEARTBEAT_INTERVAL": str(interval),
+                "PATH": stub_dir + os.pathsep + os.environ.get("PATH", ""),
+            },
+        )
+    finally:
+        shutil.rmtree(stub_dir, ignore_errors=True)
 
 
 class GradleHeartbeatTest(unittest.TestCase):
@@ -41,8 +56,9 @@ class GradleHeartbeatTest(unittest.TestCase):
         self.assertNotIn("line1", result.stdout)
 
     def test_heartbeat_printed_while_command_silent(self):
-        # Given / When — молчаливая команда живёт дольше интервала (1 с)
-        result = run_heartbeat(["sleep", "2"], interval=1)
+        # Given / When — молчаливая команда живёт 0.3 с реального времени — с
+        # запасом переживает два интервала (2 тика × 50 мс)
+        result = run_heartbeat(["sleep", "0.3"], interval=1)
 
         # Then — exit 0, heartbeats напечатались за время молчания
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

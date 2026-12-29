@@ -64,10 +64,20 @@ test: _ensure_secrets
 	fi; \
 	exit $$REPORT_STATUS
 
-## scripts-test: Запуск unit-тестов Python-скриптов
+## scripts-test: Запуск unit-тестов Python-скриптов (каталоги — параллельно)
+# Каталоги независимы (каждый тест работает в своём tmpdir), поэтому гоняются
+# параллельно рекурсивным make -j; падение любого каталога валит цель. Один
+# каталог — одна явная под-цель: шаблонные правила для phony-целей Make 3.81
+# не строит.
+UNITTEST_DIRS := scripts tools/release/scripts
+define unittest_dir_target
+unittest-$(subst /,_,$1):
+	python3 -m unittest discover -s $1 -p "*_test.py"
+endef
+$(foreach d,$(UNITTEST_DIRS),$(eval $(call unittest_dir_target,$(d))))
 scripts-test:
-	python3 -m unittest discover -s scripts -p "*_test.py"
-	python3 -m unittest discover -s tools/release/scripts -p "*_test.py"
+	@$(MAKE) --no-print-directory -j4 $(foreach d,$(UNITTEST_DIRS),unittest-$(subst /,_,$(d)))
+.PHONY: $(foreach d,$(UNITTEST_DIRS),unittest-$(subst /,_,$(d)))
 
 ## guard_domain: Guard-тест чистоты домена (DomainPurityTest); вызывается pre-commit хуком
 guard_domain: _ensure_secrets
